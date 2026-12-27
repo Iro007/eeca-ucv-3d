@@ -1,36 +1,52 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# EECA · UCV — Residencia Estudiantil III
 
-## Getting Started
+Recorrido 3D de la Escuela de Estadística y Ciencias Actuariales, adscrita a FACES, en la Ciudad Universitaria de Caracas. La sede comparte edificio con la Escuela de Artes. No es el edificio principal de la facultad.
 
-First, run the development server:
+## Ejecutar
+
+Node.js 24, npm y un navegador con WebGL 2.
 
 ```bash
+npm ci
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Abre [localhost:3000](http://localhost:3000). Para verificar y servir la versión de producción:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+npm test
+npm run lint
+npx tsc --noEmit
+npm run build
+npm start
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Recorrido
 
-## Learn More
+Arrastra para girar. Acércate con la rueda o con dos dedos. Toca una vista para recuperar su encuadre.
 
-To learn more about Next.js, take a look at the following resources:
+| Tecla | Acción |
+| --- | --- |
+| 1 / 2 / 3 | Acceso norte desde arriba / galerías del sur / celosía desde los escalones |
+| 4 / C | Ver el aula / alternar entre el corte didáctico y la vista exterior |
+| 5 | Atardecer con El Ávila |
+| M / A / N | Mañana / atardecer / noche |
+| T | Iniciar o pausar la órbita |
+| H / Esc | Ocultar los controles para grabar / volver |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+El modo grabación solicita pantalla completa cuando está disponible. No captura video por sí mismo: usa el grabador de pantalla del dispositivo.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Alcance de la reconstrucción
 
-## Deploy on Vercel
+- [Luis Godoy y Reigadas Fernández, UCV, 2006](https://saber.ucv.ve/bitstream/10872/11145/1/TEG_Luis-Reigadas.pdf#page=44), § II.3 y figuras IV.1.10–13: seis módulos, núcleos de circulación II y V, cuatro niveles y cubierta. El estudio documenta la retirada de los tanques originales.
+- [Intégrate EECA](https://www.integrateucv.com/): [acceso y celosía](https://www.integrateucv.com/escuela-3.jpeg) y [galerías y parasoles](https://www.integrateucv.com/escuela-4.jpeg). [Wikimedia Commons, febrero de 2024](https://commons.wikimedia.org/wiki/File:Escuela_de_Estad%C3%ADstica_y_Ciencias_Actuariales_UCV_Caracas_Venezuela_Feb_2024_(5).jpg): testero y planta baja. Las fotos son referencias, no texturas de la escena.
+- Las dimensiones de las fachadas, los acabados, el arbolado y los volúmenes vecinos son aproximaciones, no un levantamiento. El aula, el mobiliario y la tabla de mortalidad son ilustrativos.
+- Contexto urbano: [© OpenStreetMap contributors, ODbL](https://www.openstreetmap.org/copyright). Perfil del valle: [SRTM](https://www.earthdata.nasa.gov/data/instruments/srtm), tesela N10W067. Cielos, reflejos, vegetación y superficies adaptados de [Poly Haven, CC0](https://polyhaven.com/license).
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Iluminación precalculada
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Los mapas de `public/maps` se incluyen en el proyecto. Al cambiar la geometría en `src/lib/residencia.ts` o la distribución del atlas en `src/lib/lightmap.ts`, vuelve a generar `luz.webp` desde la raíz. Este paso opcional usa Python 3.10+ con `numpy`, `scipy`, `Pillow` y `embreex`; no se ejecuta durante el build.
+
+```bash
+python scripts/bake.py
+```

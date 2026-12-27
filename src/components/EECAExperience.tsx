@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   CAMERA_PRESETS,
   CameraPresetId,
@@ -11,19 +11,7 @@ import { EditorialHUD } from "./hud/EditorialHUD";
 
 const EECACanvas = dynamic(
   () => import("./scene/EECACanvas").then((mod) => mod.EECACanvas),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="fixed inset-0 flex flex-col items-center justify-center bg-[#090b10] text-zinc-200">
-        <div className="flex items-center gap-3">
-          <div className="h-2 w-2 animate-pulse rounded-full bg-sky-400" />
-          <span className="font-mono text-xs tracking-[0.22em] uppercase text-zinc-300">
-            Cargando Ciudad Universitaria · EECA UCV
-          </span>
-        </div>
-      </div>
-    ),
-  }
+  { ssr: false }
 );
 
 export function EECAExperience() {
@@ -33,16 +21,18 @@ export function EECAExperience() {
   const [autoTour, setAutoTour] = useState(false);
   const [cutaway, setCutaway] = useState(false);
   const [recordingMode, setRecordingMode] = useState(false);
+  const ownsFullscreen = useRef(false);
+  const [ready, setReady] = useState(false);
+  const onReady = useCallback(() => setReady(true), []);
+  const [outside, setOutside] = useState<CameraPresetId>("aerial");
 
   const handlePresetSelect = useCallback((id: CameraPresetId) => {
     const preset = CAMERA_PRESETS.find((p) => p.id === id);
+    setAutoTour(false);
     setActivePreset(id);
     setTransitionTrigger((n) => n + 1);
-    if (preset?.activatesCutaway) {
-      setCutaway(true);
-    } else if (id !== "classroom") {
-      setCutaway(false);
-    }
+    setCutaway(Boolean(preset?.activatesCutaway));
+    if (!preset?.activatesCutaway) setOutside(id);
     if (preset?.suggestedTimeOfDay) {
       setTimeOfDay(preset.suggestedTimeOfDay);
     }
@@ -52,12 +42,48 @@ export function EECAExperience() {
     setAutoTour(false);
   }, []);
 
-  // Keyboard shortcuts for smooth cinema recording
+  const toggleCutaway = useCallback(() => {
+    handlePresetSelect(cutaway ? outside : "classroom");
+  }, [cutaway, outside, handlePresetSelect]);
+
+  const toggleTour = useCallback(() => {
+    setAutoTour((prev) => !prev);
+    if (cutaway) {
+      setCutaway(false);
+      setActivePreset(outside);
+    }
+  }, [cutaway, outside]);
+
+  const exitRecording = useCallback(() => {
+    setRecordingMode(false);
+    if (ownsFullscreen.current && document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => {});
+    }
+    ownsFullscreen.current = false;
+  }, []);
+
+  const toggleRecording = useCallback(() => {
+    if (recordingMode) return exitRecording();
+    setRecordingMode(true);
+    // Algunos navegadores móviles y previews en iframe sólo permiten ocultar el HUD.
+    if (!document.fullscreenElement && document.fullscreenEnabled) {
+      ownsFullscreen.current = true;
+      void document.documentElement.requestFullscreen().catch(() => {
+        ownsFullscreen.current = false;
+      });
+    }
+  }, [exitRecording, recordingMode]);
+
   useEffect(() => {
+    const onFullscreenChange = () => {
+      if (!document.fullscreenElement && ownsFullscreen.current) exitRecording();
+    };
     const onKeyDown = (e: KeyboardEvent) => {
       if (
+        e.ctrlKey || e.metaKey || e.altKey || e.repeat ||
         e.target instanceof HTMLInputElement ||
-        e.target instanceof HTMLTextAreaElement
+        e.target instanceof HTMLTextAreaElement ||
+        (e.target instanceof HTMLElement && e.target.isContentEditable)
       ) {
         return;
       }
@@ -67,13 +93,13 @@ export function EECAExperience() {
         const preset = CAMERA_PRESETS[idx];
         if (preset) handlePresetSelect(preset.id);
       } else if (e.key === "Escape") {
-        setRecordingMode(false);
+        exitRecording();
       } else if (e.key.toLowerCase() === "h") {
-        setRecordingMode((prev) => !prev);
+        toggleRecording();
       } else if (e.key.toLowerCase() === "t") {
-        setAutoTour((prev) => !prev);
+        toggleTour();
       } else if (e.key.toLowerCase() === "c") {
-        setCutaway((prev) => !prev);
+        toggleCutaway();
       } else if (e.key.toLowerCase() === "m") {
         setTimeOfDay("morning");
       } else if (e.key.toLowerCase() === "a") {
@@ -83,12 +109,16 @@ export function EECAExperience() {
       }
     };
 
+    document.addEventListener("fullscreenchange", onFullscreenChange);
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [handlePresetSelect]);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("fullscreenchange", onFullscreenChange);
+    };
+  }, [handlePresetSelect, toggleCutaway, toggleTour, toggleRecording, exitRecording]);
 
   return (
-    <main className="relative h-screen w-screen overflow-hidden bg-[#090b10]">
+    <main className="relative h-dvh w-screen overflow-hidden bg-[#090b10]" aria-busy={!ready}>
       <EECACanvas
         timeOfDay={timeOfDay}
         activePreset={activePreset}
@@ -96,18 +126,22 @@ export function EECAExperience() {
         autoTour={autoTour}
         cutaway={cutaway}
         onUserInteract={handleUserInteract}
+        onReady={onReady}
       />
+      <div className={`scene-loading ${ready ? "is-ready" : ""}`} role="status">
+        {!ready && <span>Cargando EECA · UCV</span>}
+      </div>
       <EditorialHUD
         timeOfDay={timeOfDay}
         onTimeOfDayChange={setTimeOfDay}
         activePreset={activePreset}
         onPresetSelect={handlePresetSelect}
         autoTour={autoTour}
-        onToggleAutoTour={() => setAutoTour((prev) => !prev)}
+        onToggleAutoTour={toggleTour}
         cutaway={cutaway}
-        onToggleCutaway={() => setCutaway((prev) => !prev)}
+        onToggleCutaway={toggleCutaway}
         recordingMode={recordingMode}
-        onToggleRecordingMode={() => setRecordingMode((prev) => !prev)}
+        onToggleRecordingMode={toggleRecording}
       />
     </main>
   );

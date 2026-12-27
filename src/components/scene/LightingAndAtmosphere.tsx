@@ -1,256 +1,176 @@
-"use client";
-
 import { useMemo, useRef } from "react";
-import { useFrame } from "@react-three/fiber";
-import {
-  Bloom,
-  EffectComposer,
-  ToneMapping,
-  Vignette,
-} from "@react-three/postprocessing";
-import { ToneMappingMode } from "postprocessing";
+import { useFrame, useThree } from "@react-three/fiber";
+import { Bloom, EffectComposer, ToneMapping, Vignette } from "@react-three/postprocessing";
+import { ToneMappingMode, type BloomEffect } from "postprocessing";
 import * as THREE from "three";
-import { LIGHTING_THEMES, TimeOfDay } from "@/lib/sceneConfig";
+import { LIGHTING_THEMES, type TimeOfDay } from "@/lib/sceneConfig";
+import { useMaps, useDaylight } from "./resources";
 
-interface LightingAndAtmosphereProps {
-  timeOfDay: TimeOfDay;
-}
+const themes = [LIGHTING_THEMES.morning, LIGHTING_THEMES.sunset, LIGHTING_THEMES.night].map((theme) => ({
+  ...theme,
+  sun: new THREE.Vector3(...theme.sunPosition),
+  sunlight: new THREE.Color(theme.sunColor),
+  sky: new THREE.Color(theme.hemiSkyColor),
+  ground: new THREE.Color(theme.hemiGroundColor),
+  bounce: new THREE.Color(theme.ambientColor),
+  mist: new THREE.Color(theme.fogColor),
+}));
 
-const SKY_VERTEX_SHADER = /* glsl */ `
-  varying vec3 vWorldPos;
+const SKY_VERTEX = `
+  varying vec3 look;
   void main() {
-    vec4 wp = modelMatrix * vec4(position, 1.0);
-    vWorldPos = wp.xyz;
-    gl_Position = projectionMatrix * viewMatrix * wp;
+    look = position;
+    vec4 clip = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.);
+    gl_Position = clip.xyww;
   }
 `;
 
-const SKY_FRAGMENT_SHADER = /* glsl */ `
-  uniform vec3 uZenith;
-  uniform vec3 uMid;
-  uniform vec3 uHorizon;
-  uniform vec3 uSunDir;
-  uniform vec3 uSunColor;
-  uniform float uStarOpacity;
-  varying vec3 vWorldPos;
-
-  float hash(vec3 p) {
-    p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3));
-    p *= 17.0;
-    return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+const SKY_FRAGMENT = `
+  uniform sampler2D morning;
+  uniform sampler2D sunset;
+  uniform sampler2D relief;
+  uniform vec3 weights;
+  uniform float angularOffset;
+  uniform vec3 mist;
+  varying vec3 look;
+  float hash(vec2 p) {
+    return fract(sin(dot(p,vec2(12.35, 57.41))) * 36831.43);
   }
-
+  // Unwrap the derivative across the south seam of the panoramas.
+  vec4 panorama(sampler2D tex, vec2 uv) {
+    vec2 dx = dFdx(uv), dy = dFdy(uv);
+    dx.x -= floor(.5 + dx.x);
+    dy.x -= floor(.5 + dy.x);
+    return textureGrad(tex, uv, dx, dy);
+  }
   void main() {
-    vec3 dir = normalize(vWorldPos);
-    float h = clamp(dir.y, 0.0, 1.0);
-
-    // Smooth 3-stop Caracas tropical atmospheric gradient
-    vec3 lower = mix(uHorizon, uMid, smoothstep(0.0, 0.24, h));
-    vec3 sky = mix(lower, uZenith, smoothstep(0.18, 0.78, h));
-
-    // Soft solar disc + warm Mie atmospheric halo
-    float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
-    float sunGlow = pow(sunDot, 10.0) * 0.38;
-    float sunCore = smoothstep(0.9965, 0.9994, sunDot) * 1.15;
-    sky += uSunColor * (sunGlow + sunCore);
-
-    // Delicate night starfield above horizon
-    if (uStarOpacity > 0.01 && h > 0.08) {
-      vec3 grid = floor(dir * 210.0);
-      float n = hash(grid);
-      float star = smoothstep(0.9955, 0.9998, n) * smoothstep(0.08, 0.35, h);
-      sky += vec3(0.85, 0.92, 1.0) * star * uStarOpacity * 0.9;
-    }
-
-    gl_FragColor = vec4(sky, 1.0);
+    vec3 dir = normalize(look);
+    float az = atan(dir.x, -dir.z) / 6.2831853;
+    float elevation = asin(clamp(dir.y, -1., 1.)) / 1.570796;
+    float altitude = max(0., elevation);
+    vec3 am = panorama(morning, vec2(az + .413, altitude)).rgb;
+    vec3 pm = panorama(sunset, vec2(az + .893, altitude)).rgb;
+    am = 4.25 * am * am;
+    pm = 5.8 * pm * pm * vec3(1., .82, .83);
+    pm += vec3(.026,.065,.18) * smoothstep(.075, .37, altitude);
+    vec3 dark = mix(vec3(.05,.088,.187), vec3(.003,.008,.023), smoothstep(.0,.54,altitude));
+    vec2 cell = vec2(az, altitude*.25)*1420.;
+    float stars = step(.996, hash(floor(cell))) * (1. - smoothstep(.0, .39, length(fract(cell)-.5)));
+    dark += (.38 * am + .3) * stars * smoothstep(.02,.24,altitude);
+    dark += am * .024;
+    vec3 sky = am * weights.x + pm * weights.y + dark * weights.z;
+    // SRTM and distant city silhouettes: -4° at the bottom, +19° at the top.
+    vec4 m = panorama(relief, vec2(az + .5 + angularOffset, (elevation * 90. + 4.) / 23.));
+    float sun = max(0.,dot(dir, normalize(vec3(-1.,.15,.28))));
+    vec3 dusk = vec3(.018,.025,.059) + m.rgb * vec3(.98, .57, .6);
+    dusk += vec3(.6,.135,.033) * pow(sun, 3.);
+    dusk += vec3(.092,.041,.023) * (1. - smoothstep(.0, .149, altitude));
+    vec3 mountain = m.rgb * weights.x + dusk * weights.y + (.008 + .077 * m.rgb) * vec3(.48,.85,1.4) * weights.z;
+    vec3 color = mix(sky, mountain, m.a * (1. - smoothstep(.20, .215, elevation)));
+    // At the far edge of the terrain, sky and ground meet at the same fog color.
+    float horizon = -atan((cameraPosition.y + .51) / 293.) / 1.570796;
+    color = mix(mist, color, smoothstep(horizon + .006, horizon + .062, elevation));
+    gl_FragColor = vec4(color, 1.);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
   }
 `;
 
-export function LightingAndAtmosphere({
-  timeOfDay,
-}: LightingAndAtmosphereProps) {
-  const skyMatRef = useRef<THREE.ShaderMaterial>(null);
-  const fogRef = useRef<THREE.Fog>(null);
-  const sunLightRef = useRef<THREE.DirectionalLight>(null);
-  const hemiLightRef = useRef<THREE.HemisphereLight>(null);
-  const ambientLightRef = useRef<THREE.AmbientLight>(null);
+export function LightingAndAtmosphere({ timeOfDay }: { timeOfDay: TimeOfDay }) {
+  const { manana, tarde, "relieve-caracas": mountain } = useMaps();
+  const weights = useDaylight();
+  const haze = useMemo(() => new THREE.Color(), []);
+  const sky = useMemo(() => ({
+    morning: { value: manana },
+    sunset: { value: tarde },
+    relief: { value: mountain },
+    angularOffset: { value: Math.atan(0.258) / (Math.PI * 2) },
+    mist: { value: haze },
+    weights: { value: weights },
+  }), [manana, tarde, mountain, weights, haze]);
+  const sun = useRef<THREE.DirectionalLight>(null);
+  const fill = useRef<THREE.HemisphereLight>(null);
+  const ambient = useRef<THREE.AmbientLight>(null);
+  const mist = useRef<THREE.Fog>(null);
+  const bloom = useRef<BloomEffect>(null);
+  const initial = LIGHTING_THEMES.morning;
+  const last = useRef(new THREE.Vector3());
+  const tint = useMemo(() => new THREE.Color(), []);
+  const small = useThree(({ size }) => size.width < 760);
+  const quality = useThree(({ gl }) => gl.capabilities.maxSamples);
+  const shadowSize = small ? 2048 : 4096;
 
-  const initialSkyUniforms = useMemo(
-    () => ({
-      uZenith: { value: new THREE.Color(LIGHTING_THEMES.morning.skyZenith) },
-      uMid: { value: new THREE.Color(LIGHTING_THEMES.morning.skyMid) },
-      uHorizon: { value: new THREE.Color(LIGHTING_THEMES.morning.skyHorizon) },
-      uSunDir: {
-        value: new THREE.Vector3(
-          ...LIGHTING_THEMES.morning.sunPosition
-        ).normalize(),
-      },
-      uSunColor: { value: new THREE.Color(LIGHTING_THEMES.morning.sunColor) },
-      uStarOpacity: { value: LIGHTING_THEMES.morning.starOpacity },
-    }),
-    []
-  );
-
-  const tmpColor = useMemo(() => new THREE.Color(), []);
-  const tmpVec = useMemo(() => new THREE.Vector3(), []);
-
-  useFrame((_, delta) => {
-    const theme = LIGHTING_THEMES[timeOfDay];
-    const step = Math.min(1, delta * 2.6);
-
-    // Sky dome shader smooth transition
-    if (skyMatRef.current) {
-      const uniforms = skyMatRef.current.uniforms;
-      (uniforms.uZenith.value as THREE.Color).lerp(
-        tmpColor.set(theme.skyZenith),
-        step
-      );
-      (uniforms.uMid.value as THREE.Color).lerp(
-        tmpColor.set(theme.skyMid),
-        step
-      );
-      (uniforms.uHorizon.value as THREE.Color).lerp(
-        tmpColor.set(theme.skyHorizon),
-        step
-      );
-      (uniforms.uSunColor.value as THREE.Color).lerp(
-        tmpColor.set(theme.sunColor),
-        step
-      );
-      tmpVec.set(...theme.sunPosition).normalize();
-      (uniforms.uSunDir.value as THREE.Vector3).lerp(tmpVec, step).normalize();
-      uniforms.uStarOpacity.value = THREE.MathUtils.lerp(
-        uniforms.uStarOpacity.value as number,
-        theme.starOpacity,
-        step
-      );
+  useFrame(({ gl }) => {
+    if (!sun.current || !fill.current || !ambient.current || !mist.current) return;
+    if (last.current.equals(weights)) return;
+    last.current.copy(weights);
+    gl.shadowMap.needsUpdate = true;
+    const dir = sun.current, hemi = fill.current, base = ambient.current, fog = mist.current;
+    dir.position.setScalar(0);
+    dir.color.setScalar(0);
+    hemi.color.setScalar(0);
+    hemi.groundColor.setScalar(0);
+    base.color.setScalar(0);
+    fog.color.setScalar(0);
+    dir.intensity = hemi.intensity = base.intensity = fog.near = fog.far = 0;
+    let bloomGain = 0;
+    for (const [index, source] of themes.entries()) {
+      const w = weights.getComponent(index);
+      dir.position.addScaledVector(source.sun, w);
+      dir.color.add(tint.copy(source.sunlight).multiplyScalar(w));
+      hemi.color.add(tint.copy(source.sky).multiplyScalar(w));
+      hemi.groundColor.add(tint.copy(source.ground).multiplyScalar(w));
+      base.color.add(tint.copy(source.bounce).multiplyScalar(w));
+      fog.color.add(tint.copy(source.mist).multiplyScalar(w));
+      dir.intensity += source.sunIntensity * w;
+      hemi.intensity += source.hemiIntensity * w;
+      base.intensity += source.ambientIntensity * w;
+      fog.near += source.fogNear * w;
+      fog.far += source.fogFar * w;
+      bloomGain += source.bloomIntensity * w;
     }
-
-    // Directional Sun Light
-    if (sunLightRef.current) {
-      tmpVec.set(...theme.sunPosition);
-      sunLightRef.current.position.lerp(tmpVec, step);
-      sunLightRef.current.color.lerp(tmpColor.set(theme.sunColor), step);
-      sunLightRef.current.intensity = THREE.MathUtils.lerp(
-        sunLightRef.current.intensity,
-        theme.sunIntensity,
-        step
-      );
-    }
-
-    // Hemisphere Fill Light
-    if (hemiLightRef.current) {
-      hemiLightRef.current.color.lerp(tmpColor.set(theme.hemiSkyColor), step);
-      hemiLightRef.current.groundColor.lerp(
-        tmpColor.set(theme.hemiGroundColor),
-        step
-      );
-      hemiLightRef.current.intensity = THREE.MathUtils.lerp(
-        hemiLightRef.current.intensity,
-        theme.hemiIntensity,
-        step
-      );
-    }
-
-    // Ambient Fill
-    if (ambientLightRef.current) {
-      ambientLightRef.current.color.lerp(tmpColor.set(theme.ambientColor), step);
-      ambientLightRef.current.intensity = THREE.MathUtils.lerp(
-        ambientLightRef.current.intensity,
-        theme.ambientIntensity,
-        step
-      );
-    }
-
-    // Atmospheric Fog
-    if (fogRef.current) {
-      fogRef.current.color.lerp(tmpColor.set(theme.fogColor), step);
-      fogRef.current.near = THREE.MathUtils.lerp(
-        fogRef.current.near,
-        theme.fogNear,
-        step
-      );
-      fogRef.current.far = THREE.MathUtils.lerp(
-        fogRef.current.far,
-        theme.fogFar,
-        step
-      );
-    }
+    if (bloom.current) bloom.current.intensity = bloomGain;
+    haze.copy(fog.color);
   });
-
-  const bloomIntensity = LIGHTING_THEMES[timeOfDay].bloomIntensity;
 
   return (
     <>
-      <fog
-        ref={fogRef}
-        attach="fog"
-        args={[
-          LIGHTING_THEMES.morning.fogColor,
-          LIGHTING_THEMES.morning.fogNear,
-          LIGHTING_THEMES.morning.fogFar,
-        ]}
-      />
-
-      {/* Procedural Caracas Sky Dome */}
-      <mesh scale={240}>
-        <sphereGeometry args={[1, 32, 24]} />
+      <fog ref={mist} attach="fog" args={[initial.fogColor, initial.fogNear, initial.fogFar]} />
+      <mesh frustumCulled={false} renderOrder={4}>
+        <sphereGeometry args={[1, 32, 16]} />
         <shaderMaterial
-          ref={skyMatRef}
-          vertexShader={SKY_VERTEX_SHADER}
-          fragmentShader={SKY_FRAGMENT_SHADER}
-          uniforms={initialSkyUniforms}
+          vertexShader={SKY_VERTEX}
+          fragmentShader={SKY_FRAGMENT}
+          uniforms={sky}
           side={THREE.BackSide}
           depthWrite={false}
         />
       </mesh>
-
-      {/* Primary Key Sun / Moon Light with crisp architectural shadows */}
       <directionalLight
-        ref={sunLightRef}
-        position={LIGHTING_THEMES.morning.sunPosition}
-        intensity={LIGHTING_THEMES.morning.sunIntensity}
-        color={LIGHTING_THEMES.morning.sunColor}
+        ref={sun}
+        position={initial.sunPosition}
+        intensity={initial.sunIntensity}
+        color={initial.sunColor}
         castShadow
-        shadow-mapSize-width={2048}
-        shadow-mapSize-height={2048}
-        shadow-camera-near={5}
-        shadow-camera-far={165}
-        shadow-camera-left={-44}
-        shadow-camera-right={44}
-        shadow-camera-top={36}
-        shadow-camera-bottom={-32}
-        shadow-bias={-0.00035}
-        shadow-normalBias={0.035}
+        shadow-mapSize-width={shadowSize}
+        shadow-mapSize-height={shadowSize}
+        shadow-camera-near={1}
+        shadow-camera-far={203}
+        shadow-camera-left={-68}
+        shadow-camera-right={68}
+        shadow-camera-top={58}
+        shadow-camera-bottom={-55}
+        shadow-bias={-0.000055}
+        shadow-normalBias={0.025}
+        shadow-radius={2}
       />
-
-      {/* Tropical Sky / Plaza Bounce Hemisphere Light */}
-      <hemisphereLight
-        ref={hemiLightRef}
-        args={[
-          LIGHTING_THEMES.morning.hemiSkyColor,
-          LIGHTING_THEMES.morning.hemiGroundColor,
-          LIGHTING_THEMES.morning.hemiIntensity,
-        ]}
-      />
-
-      {/* Gentle Ambient Shadow Fill */}
-      <ambientLight
-        ref={ambientLightRef}
-        color={LIGHTING_THEMES.morning.ambientColor}
-        intensity={LIGHTING_THEMES.morning.ambientIntensity}
-      />
-
-      {/* Subtle Cinema Postprocessing: Delicate Bloom + ACES Filmic + Vignette */}
-      <EffectComposer multisampling={0}>
-        <Bloom
-          luminanceThreshold={0.92}
-          luminanceSmoothing={0.28}
-          intensity={bloomIntensity}
-          mipmapBlur
-        />
+      <hemisphereLight ref={fill} args={[initial.hemiSkyColor, initial.hemiGroundColor, initial.hemiIntensity]} />
+      <ambientLight ref={ambient} color={initial.ambientColor} intensity={initial.ambientIntensity} />
+      <EffectComposer multisampling={Math.min(quality, small ? 2 : 4)}>
+        <Bloom ref={bloom} luminanceThreshold={1.02} luminanceSmoothing={0.32}
+          intensity={LIGHTING_THEMES[timeOfDay].bloomIntensity} mipmapBlur />
         <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
-        <Vignette eskil={false} offset={0.24} darkness={0.42} />
+        <Vignette eskil={false} offset={0.3} darkness={0.29} />
       </EffectComposer>
     </>
   );

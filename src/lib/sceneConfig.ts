@@ -1,3 +1,5 @@
+import { CLASSROOM, ENTRANCE } from "./residencia";
+
 export type TimeOfDay = "morning" | "sunset" | "night";
 
 export type CameraPresetId =
@@ -24,9 +26,6 @@ export interface LightingTheme {
   id: TimeOfDay;
   label: string;
   shortLabel: string;
-  skyZenith: string;
-  skyMid: string;
-  skyHorizon: string;
   sunColor: string;
   sunPosition: [number, number, number];
   sunIntensity: number;
@@ -40,8 +39,6 @@ export interface LightingTheme {
   fogFar: number;
   windowGlow: number;
   lampIntensity: number;
-  starOpacity: number;
-  avilaTint: string;
   bloomIntensity: number;
 }
 
@@ -50,52 +47,52 @@ export const CAMERA_PRESETS: CameraPreset[] = [
     id: "aerial",
     index: 1,
     label: "Vista Aérea UCV",
-    shortLabel: "Vista Aérea",
-    subtitle: "Antiguas Residencias Estudiantiles · Sede EECA, pasillo cubierto y El Ávila",
-    position: [30, 21, 35],
-    target: [0, 6.2, -3.5],
-    fov: 42,
+    shortLabel: "Entrada",
+    subtitle: "Acceso norte · Residencia Estudiantil III",
+    position: [ENTRANCE + 8.8, 10.35, -27.2],
+    target: [ENTRANCE - 1.5, 6.22, -7.45],
+    fov: 50,
   },
   {
     id: "facade",
     index: 2,
     label: "Fachada EECA · Quiebrasoles",
-    shortLabel: "Quiebrasoles",
-    subtitle: "Balcones corridos en voladizo que protegen del sol tropical",
-    position: [-19.0, 3.6, 21.0],
-    target: [1.0, 7.4, 0.0],
-    fov: 40,
+    shortLabel: "Balcones",
+    subtitle: "Fachada sur · Galerías y parasoles metálicos",
+    position: [59.01, 1.68, 13.53],
+    target: [48.63, 6.67, 7.4],
+    fov: 60,
   },
   {
     id: "pasillo",
     index: 3,
     label: "Pasillo Villanueva",
-    shortLabel: "Pasillo UCV",
-    subtitle: "Corredor curvo con luz filtrada y pilotes esbeltos",
-    position: [-15.2, 2.1, 12.25],
-    target: [5.8, 1.2, 8.95],
-    fov: 48,
+    shortLabel: "Celosía",
+    subtitle: "Vestíbulo de la EECA · Módulo V",
+    position: [ENTRANCE + 0.05, 1.21, -16.7],
+    target: [ENTRANCE - 1.05, 4.29, -7.4],
+    fov: 85,
   },
   {
     id: "classroom",
     index: 4,
     label: "Detalle Aula & Estadística",
-    shortLabel: "Aula 204",
-    subtitle: "Distribución Normal N(μ, σ²) y tabla actuarial en corte",
-    position: [4.22, 9.05, 9.6],
-    target: [4.22, 8.55, -2.2],
-    fov: 37,
+    shortLabel: "Aula",
+    subtitle: "Aula · Corte didáctico ilustrativo",
+    position: [CLASSROOM.x, CLASSROOM.y + 1.85, 8.75],
+    target: [CLASSROOM.x, CLASSROOM.y + 1.39, 0.6],
+    fov: 32.8,
     activatesCutaway: true,
   },
   {
     id: "avila",
     index: 5,
     label: "Atardecer con El Ávila",
-    shortLabel: "El Ávila",
-    subtitle: "Hora dorada caraqueña sobre el Waraira Repano",
-    position: [-25, 8.2, 31],
-    target: [3, 12.2, -26],
-    fov: 44,
+    shortLabel: "Ávila",
+    subtitle: "Vista aérea · Waraira Repano",
+    position: [37, 20.2, 49.2],
+    target: [15, 15.5, -15],
+    fov: 45,
     suggestedTimeOfDay: "sunset",
   },
 ];
@@ -105,73 +102,58 @@ export const LIGHTING_THEMES: Record<TimeOfDay, LightingTheme> = {
     id: "morning",
     label: "Mañana UCV",
     shortLabel: "Mañana",
-    skyZenith: "#1a68b8",
-    skyMid: "#5ba4e0",
-    skyHorizon: "#dcebf6",
-    sunColor: "#fff6e5",
-    sunPosition: [44, 46, 34],
-    sunIntensity: 3.1,
-    hemiSkyColor: "#9cd0ff",
-    hemiGroundColor: "#6e6558",
-    hemiIntensity: 1.05,
-    ambientColor: "#dceaff",
-    ambientIntensity: 0.35,
-    fogColor: "#cfe2f0",
-    fogNear: 135,
-    fogFar: 345,
-    windowGlow: 0.08,
+    sunColor: "#fff1d9",
+    sunPosition: [76, 68, -34],
+    sunIntensity: 3.75,
+    hemiSkyColor: "#c7dcff",
+    hemiGroundColor: "#b1b8ba",
+    hemiIntensity: 1.52,
+    ambientColor: "#deeaff",
+    ambientIntensity: 0.32,
+    fogColor: "#b7c6cf",
+    fogNear: 71,
+    fogFar: 299,
+    windowGlow: 0.006,
     lampIntensity: 0.0,
-    starOpacity: 0.0,
-    avilaTint: "#275a42",
-    bloomIntensity: 0.22,
+    bloomIntensity: 0.12,
   },
   sunset: {
     id: "sunset",
     label: "Atardecer Caraqueño",
     shortLabel: "Atardecer",
-    skyZenith: "#1c2448",
-    skyMid: "#8c4a5e",
-    skyHorizon: "#f29b58",
-    sunColor: "#ff9b4a",
-    sunPosition: [-52, 13.5, -28],
-    sunIntensity: 3.4,
-    hemiSkyColor: "#ffaa78",
-    hemiGroundColor: "#422c30",
-    hemiIntensity: 0.85,
-    ambientColor: "#ffbe92",
-    ambientIntensity: 0.28,
-    fogColor: "#d98b66",
-    fogNear: 120,
-    fogFar: 325,
-    windowGlow: 0.72,
-    lampIntensity: 1.25,
-    starOpacity: 0.18,
-    avilaTint: "#3f2c48",
-    bloomIntensity: 0.42,
+    sunColor: "#ffb069",
+    sunPosition: [-93, 19, 26],
+    sunIntensity: 3.9,
+    hemiSkyColor: "#9fc5ff",
+    hemiGroundColor: "#b2a397",
+    hemiIntensity: 1.21,
+    ambientColor: "#d5d9ff",
+    ambientIntensity: 0.15,
+    fogColor: "#bb8b76",
+    fogNear: 40,
+    fogFar: 263,
+    windowGlow: 0.21,
+    lampIntensity: 0.64,
+    bloomIntensity: 0.28,
   },
   night: {
     id: "night",
     label: "Noche en el Campus",
     shortLabel: "Noche",
-    skyZenith: "#050914",
-    skyMid: "#0c1730",
-    skyHorizon: "#1c2c4a",
-    sunColor: "#7da6e8",
-    sunPosition: [-26, 38, 22],
-    sunIntensity: 0.65,
-    hemiSkyColor: "#284478",
-    hemiGroundColor: "#141822",
-    hemiIntensity: 0.42,
-    ambientColor: "#2a3f66",
-    ambientIntensity: 0.24,
-    fogColor: "#0e172a",
-    fogNear: 115,
-    fogFar: 310,
-    windowGlow: 1.55,
-    lampIntensity: 2.8,
-    starOpacity: 0.95,
-    avilaTint: "#101b2c",
-    bloomIntensity: 0.68,
+    sunColor: "#8cafe9",
+    sunPosition: [-45, 82, 36],
+    sunIntensity: 0.44,
+    hemiSkyColor: "#748ecd",
+    hemiGroundColor: "#524e65",
+    hemiIntensity: 0.57,
+    ambientColor: "#99b7ef",
+    ambientIntensity: 0.16,
+    fogColor: "#243755",
+    fogNear: 12,
+    fogFar: 140,
+    windowGlow: 1,
+    lampIntensity: 1,
+    bloomIntensity: 0.36,
   },
 };
 
@@ -218,41 +200,6 @@ export function generateGaussianPoints(
     const z = -3.2 + t * 6.4;
     const x = (t - 0.5) * width;
     const y = (gaussianPdf(z, 0, 1) / peak) * height;
-    points.push([x, y]);
-  }
-  return points;
-}
-
-/**
- * Generates the iconic Caracas Cerro El Ávila (Waraira Repano) mountain ridge
- * profile along X, featuring Pico Naiguatá, Pico Oriental, and Silla de Caracas.
- */
-export function generateAvilaRidgePoints(
-  segments = 96,
-  spanX = 320,
-  maxElevation = 48
-): Array<[number, number]> {
-  const points: Array<[number, number]> = [];
-  for (let i = 0; i <= segments; i++) {
-    const t = i / segments;
-    const x = (t - 0.5) * spanX;
-    // Layered Gaussian peaks mimicking Waraira Repano viewed from CUC Sector Norte
-    const picoAvila = 0.62 * Math.exp(-Math.pow((t - 0.24) / 0.14, 2));
-    const sillaWest = 0.86 * Math.exp(-Math.pow((t - 0.44) / 0.12, 2));
-    const picoOriental = 0.96 * Math.exp(-Math.pow((t - 0.56) / 0.11, 2));
-    const picoNaiguata = 1.0 * Math.exp(-Math.pow((t - 0.78) / 0.13, 2));
-    const foothills =
-      0.16 +
-      0.06 * Math.sin(t * Math.PI * 7.0) +
-      0.03 * Math.cos(t * Math.PI * 15.0) +
-      0.015 * Math.sin(t * Math.PI * 29.0);
-    const edgeTaper = Math.sin(t * Math.PI);
-    const normalized = Math.max(
-      0.05,
-      (picoAvila + sillaWest + picoOriental + picoNaiguata + foothills) *
-        (0.45 + 0.55 * edgeTaper)
-    );
-    const y = Math.min(maxElevation, normalized * maxElevation * 0.76);
     points.push([x, y]);
   }
   return points;

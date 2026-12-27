@@ -1,437 +1,127 @@
 import * as THREE from "three";
-import { ACTUARIAL_SAMPLE_ROWS, gaussianPdf } from "./sceneConfig";
+import { ACTUARIAL_SAMPLE_ROWS } from "./sceneConfig";
 
-function createCanvas(width: number, height: number): HTMLCanvasElement {
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  return canvas;
-}
-
-/**
- * Deterministic PRNG so procedural concrete & mosaic textures are crisp and consistent.
- */
-function mulberry32(seed: number): () => number {
-  let a = seed >>> 0;
+export function seededRandom(seed: number) {
   return () => {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
 
-/**
- * Exposed Venezuelan modern architectural concrete (concret brut) with subtle
- * horizontal formwork lines and warm tropical mineral tone.
- */
-export function createConcreteTexture(
-  baseHex = "#d8d1c4",
-  repeatX = 4,
-  repeatY = 2
-): THREE.CanvasTexture {
-  const canvas = createCanvas(512, 512);
-  const ctx = canvas.getContext("2d")!;
-  const rand = mulberry32(1953);
+function canvasMap(width: number, height: number, paint: (c: CanvasRenderingContext2D) => void) {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  paint(canvas.getContext("2d")!);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
 
-  ctx.fillStyle = baseHex;
-  ctx.fillRect(0, 0, 512, 512);
-
-  // Subtle formwork bands
-  const bandCount = 8;
-  const bandH = 512 / bandCount;
-  for (let i = 0; i < bandCount; i++) {
-    const shade = (rand() - 0.5) * 14;
-    ctx.fillStyle =
-      shade > 0
-        ? `rgba(255,252,244,${(shade / 255).toFixed(3)})`
-        : `rgba(48,42,36,${(-shade / 255).toFixed(3)})`;
-    ctx.fillRect(0, i * bandH, 512, bandH);
-
-    // Formwork seam line
-    ctx.fillStyle = "rgba(70, 62, 54, 0.14)";
-    ctx.fillRect(0, i * bandH, 512, 2);
-
-    // Tie-rod holes
-    for (let x = 64; x < 512; x += 128) {
-      ctx.beginPath();
-      ctx.arc(x, i * bandH + bandH * 0.5, 3, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(60, 55, 48, 0.22)";
-      ctx.fill();
+export function createSignageTexture() {
+  return canvasMap(1024, 256, (ctx) => {
+    const rand = seededRandom(1953);
+    ctx.fillStyle = "#222123";
+    ctx.fillRect(0, 0, 1024, 256);
+    ctx.lineWidth = 7;
+    ctx.strokeStyle = "#514c47";
+    ctx.strokeRect(7, 7, 1010, 242);
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#969087";
+    ctx.font = "bold 44px sans-serif";
+    ctx.fillText("UNIVERSIDAD CENTRAL DE VENEZUELA", 512, 76, 655);
+    ctx.fillText("FACULTAD DE CIENCIAS ECONÓMICAS Y SOCIALES", 512, 133, 834);
+    ctx.font = "bold 54px sans-serif";
+    ctx.fillText("ESCUELA DE ESTADÍSTICA Y CIENCIAS ACTUARIALES", 512, 206, 969);
+    for (let i = 0; i < 12000; i++) {
+      ctx.fillStyle = rand() > 0.75 ? "#c9bcad14" : "#15141432";
+      ctx.fillRect(rand() * 1024, rand() * 256, 1 + rand() * 3, 1 + rand() * 7);
     }
-  }
-
-  // Fine mineral grain
-  for (let i = 0; i < 6500; i++) {
-    const x = rand() * 512;
-    const y = rand() * 512;
-    const alpha = 0.02 + rand() * 0.05;
-    ctx.fillStyle =
-      rand() > 0.5
-        ? `rgba(255,250,240,${alpha.toFixed(3)})`
-        : `rgba(42,38,34,${alpha.toFixed(3)})`;
-    ctx.fillRect(x, y, 2, 2);
-  }
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(repeatX, repeatY);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
-  return tex;
-}
-
-/**
- * UCV campus concrete plaza pavers with clean geometric expansion joints.
- */
-export function createPlazaTexture(): THREE.CanvasTexture {
-  const canvas = createCanvas(512, 512);
-  const ctx = canvas.getContext("2d")!;
-  const rand = mulberry32(1948);
-
-  ctx.fillStyle = "#c8c2b6";
-  ctx.fillRect(0, 0, 512, 512);
-
-  const grid = 4;
-  const cell = 512 / grid;
-  for (let gx = 0; gx < grid; gx++) {
-    for (let gy = 0; gy < grid; gy++) {
-      const delta = (rand() - 0.5) * 16;
-      ctx.fillStyle =
-        delta > 0
-          ? `rgba(255,250,242,${(delta / 255).toFixed(3)})`
-          : `rgba(55,50,44,${(-delta / 255).toFixed(3)})`;
-      ctx.fillRect(gx * cell + 2, gy * cell + 2, cell - 4, cell - 4);
-    }
-  }
-
-  // Expansion joint lines
-  ctx.strokeStyle = "rgba(68, 62, 54, 0.28)";
-  ctx.lineWidth = 3;
-  for (let i = 0; i <= grid; i++) {
-    ctx.beginPath();
-    ctx.moveTo(i * cell, 0);
-    ctx.lineTo(i * cell, 512);
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.moveTo(0, i * cell);
-    ctx.lineTo(512, i * cell);
-    ctx.stroke();
-  }
-
-  // Terrazzo mineral speckles
-  for (let i = 0; i < 5000; i++) {
-    const x = rand() * 512;
-    const y = rand() * 512;
-    ctx.fillStyle =
-      rand() > 0.45 ? "rgba(75,70,62,0.06)" : "rgba(255,252,245,0.07)";
-    ctx.fillRect(x, y, 2, 2);
-  }
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(16, 16);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
-  return tex;
-}
-
-/**
- * Síntesis de las Artes polychrome ceramic mosaic mural inspired by
- * Mateo Manaure & Carlos Raúl Villanueva at the Ciudad Universitaria de Caracas.
- */
-export function createSintesisMuralTexture(): THREE.CanvasTexture {
-  const canvas = createCanvas(1024, 384);
-  const ctx = canvas.getContext("2d")!;
-
-  // Warm ivory ceramic background
-  ctx.fillStyle = "#ebe4d6";
-  ctx.fillRect(0, 0, 1024, 384);
-
-  // Bold geometric modernist blocks (UCV blue, terracotta, ochre, charcoal, teal)
-  const blocks: Array<[number, number, number, number, string]> = [
-    [0, 0, 190, 384, "#0d4c92"], // UCV cobalt blue
-    [190, 0, 110, 210, "#c85630"], // Terracotta
-    [190, 210, 230, 174, "#1e242b"], // Charcoal
-    [300, 0, 160, 130, "#d8a32e"], // Tropical ochre
-    [300, 130, 120, 80, "#ebe4d6"], // Ivory
-    [420, 130, 180, 254, "#0d4c92"], // UCV cobalt
-    [460, 0, 220, 130, "#1c6b66"], // Deep tropical teal
-    [600, 130, 140, 130, "#c85630"], // Terracotta
-    [600, 260, 240, 124, "#d8a32e"], // Ochre
-    [680, 0, 160, 130, "#1e242b"], // Charcoal
-    [740, 130, 140, 130, "#ebe4d6"], // Ivory
-    [840, 0, 184, 240, "#0d4c92"], // UCV blue
-    [840, 240, 184, 144, "#c85630"], // Terracotta
-  ];
-
-  for (const [x, y, w, h, color] of blocks) {
-    ctx.fillStyle = color;
-    ctx.fillRect(x, y, w, h);
-  }
-
-  // Diagonal modernist accent triangles
-  ctx.fillStyle = "#d8a32e";
-  ctx.beginPath();
-  ctx.moveTo(420, 130);
-  ctx.lineTo(540, 130);
-  ctx.lineTo(420, 250);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.fillStyle = "#ebe4d6";
-  ctx.beginPath();
-  ctx.arc(110, 192, 54, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = "#1e242b";
-  ctx.beginPath();
-  ctx.arc(790, 195, 36, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Fine Venetian ceramic mosaic tile grid overlay
-  ctx.strokeStyle = "rgba(255,255,255,0.16)";
-  ctx.lineWidth = 1;
-  for (let x = 0; x <= 1024; x += 16) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, 384);
-    ctx.stroke();
-  }
-  for (let y = 0; y <= 384; y += 16) {
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(1024, y);
-    ctx.stroke();
-  }
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
-  return tex;
-}
-
-/**
- * Bronze plaque modelled on the real one at the school entrance.
- */
-export function createSignageTexture(): THREE.CanvasTexture {
-  const canvas = createCanvas(1536, 320);
-  const ctx = canvas.getContext("2d")!;
-
-  const grad = ctx.createLinearGradient(0, 0, 0, 320);
-  grad.addColorStop(0, "#2b2622");
-  grad.addColorStop(1, "#1a1715");
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 1536, 320);
-
-  ctx.strokeStyle = "#8d7a5c";
-  ctx.lineWidth = 6;
-  ctx.strokeRect(9, 9, 1518, 302);
-
-  ctx.textAlign = "center";
-  ctx.fillStyle = "#c9b48a";
-  ctx.font = "600 46px system-ui, -apple-system, sans-serif";
-  ctx.fillText("UNIVERSIDAD CENTRAL DE VENEZUELA", 768, 82);
-  ctx.fillText("FACULTAD DE CIENCIAS ECONÓMICAS Y SOCIALES", 768, 142);
-  ctx.fillStyle = "#e6d3a8";
-  ctx.font = "700 56px system-ui, -apple-system, sans-serif";
-  ctx.fillText("ESCUELA DE ESTADÍSTICA Y CIENCIAS ACTUARIALES", 768, 214);
-  ctx.fillStyle = "#a8956f";
-  ctx.font = "600 34px system-ui, -apple-system, sans-serif";
-  ctx.fillText("EECA · UCV", 768, 276);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
-  return tex;
-}
-
-/**
- * Expanded-metal balcony railing mesh (alpha-tested grid).
- */
-export function createRailMeshTexture(): THREE.CanvasTexture {
-  const canvas = createCanvas(64, 64);
-  const ctx = canvas.getContext("2d")!;
-  ctx.clearRect(0, 0, 64, 64);
-  ctx.strokeStyle = "#ffffff";
-  ctx.lineWidth = 9;
-  ctx.strokeRect(0, 0, 64, 64);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(26, 11);
-  tex.anisotropy = 8;
-  return tex;
-}
-
-/**
- * High-resolution classroom slate chalkboard texture with Gaussian normal distribution
- * formula, confidence intervals, and an actuarial mortality / annuity table.
- */
-export function createBlackboardTexture(): THREE.CanvasTexture {
-  const canvas = createCanvas(1536, 768);
-  const ctx = canvas.getContext("2d")!;
-
-  // Deep university slate green-charcoal board
-  const grad = ctx.createLinearGradient(0, 0, 1536, 768);
-  grad.addColorStop(0, "#10201d");
-  grad.addColorStop(0.5, "#152925");
-  grad.addColorStop(1, "#0f1e1b");
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 1536, 768);
-
-  // Subtle chalk dust clouds
-  const rand = mulberry32(204);
-  for (let i = 0; i < 60; i++) {
-    const x = rand() * 1536;
-    const y = rand() * 768;
-    const r = 30 + rand() * 90;
-    const rg = ctx.createRadialGradient(x, y, 2, x, y, r);
-    rg.addColorStop(0, "rgba(255,255,255,0.025)");
-    rg.addColorStop(1, "rgba(255,255,255,0)");
-    ctx.fillStyle = rg;
-    ctx.fillRect(x - r, y - r, r * 2, r * 2);
-  }
-
-  // Header
-  ctx.fillStyle = "#e8f3ee";
-  ctx.font = "600 34px ui-monospace, SFMono-Regular, monospace";
-  ctx.fillText("EECA · FACES · UCV — PROBABILIDAD Y MATEMÁTICA ACTUARIAL", 56, 78);
-
-  ctx.strokeStyle = "rgba(232, 243, 238, 0.28)";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(56, 102);
-  ctx.lineTo(1480, 102);
-  ctx.stroke();
-
-  // Left half: Gaussian bell curve diagram + formulas
-  ctx.fillStyle = "#8fd4ff";
-  ctx.font = "600 30px ui-monospace, SFMono-Regular, monospace";
-  ctx.fillText("Distribución Normal  X ~ N(μ, σ²)", 56, 162);
-
-  ctx.fillStyle = "#f1f6f4";
-  ctx.font = "500 32px Georgia, serif";
-  ctx.fillText("f(x) = (1 / σ√2π) · exp( −(x − μ)² / 2σ² )", 56, 218);
-
-  // Shaded ±1σ area under chalk curve
-  const baseX = 80;
-  const baseY = 530;
-  const curveW = 620;
-  const curveH = 225;
-
-  ctx.fillStyle = "rgba(107, 181, 255, 0.22)";
-  ctx.beginPath();
-  ctx.moveTo(baseX + curveW * (2 / 6), baseY);
-  for (let i = 0; i <= 40; i++) {
-    const z = -1 + (i / 40) * 2;
-    const px = baseX + ((z + 3) / 6) * curveW;
-    const py = baseY - (gaussianPdf(z) / gaussianPdf(0)) * curveH;
-    ctx.lineTo(px, py);
-  }
-  ctx.lineTo(baseX + curveW * (4 / 6), baseY);
-  ctx.closePath();
-  ctx.fill();
-
-  // Chalk axes
-  ctx.strokeStyle = "rgba(241, 246, 244, 0.6)";
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  ctx.moveTo(baseX, baseY);
-  ctx.lineTo(baseX + curveW, baseY);
-  ctx.moveTo(baseX + curveW / 2, baseY + 12);
-  ctx.lineTo(baseX + curveW / 2, baseY - curveH - 28);
-  ctx.stroke();
-
-  // Chalk bell curve
-  ctx.strokeStyle = "#9fe0ff";
-  ctx.lineWidth = 5;
-  ctx.beginPath();
-  for (let i = 0; i <= 120; i++) {
-    const t = i / 120;
-    const z = -3 + t * 6;
-    const px = baseX + t * curveW;
-    const py = baseY - (gaussianPdf(z) / gaussianPdf(0)) * curveH;
-    if (i === 0) ctx.moveTo(px, py);
-    else ctx.lineTo(px, py);
-  }
-  ctx.stroke();
-
-  // Sigma ticks
-  ctx.fillStyle = "#d9ebe4";
-  ctx.font = "500 24px ui-monospace, SFMono-Regular, monospace";
-  ctx.fillText("μ−2σ", baseX + curveW * (1 / 6) - 28, baseY + 34);
-  ctx.fillText("μ−σ", baseX + curveW * (2 / 6) - 20, baseY + 34);
-  ctx.fillText("μ", baseX + curveW * 0.5 - 8, baseY + 34);
-  ctx.fillText("μ+σ", baseX + curveW * (4 / 6) - 20, baseY + 34);
-  ctx.fillText("μ+2σ", baseX + curveW * (5 / 6) - 28, baseY + 34);
-
-  ctx.fillStyle = "#f7d070";
-  ctx.font = "500 25px ui-monospace, SFMono-Regular, monospace";
-  ctx.fillText("P(|X − μ| ≤ σ) = 68.27%   ·   P(|X − μ| ≤ 2σ) = 95.45%", 68, 622);
-  ctx.fillStyle = "#cbe2da";
-  ctx.fillText("E[X] = μ    Var(X) = σ²    Z = (X − μ)/σ ~ N(0,1)", 68, 672);
-
-  // Vertical divider
-  ctx.strokeStyle = "rgba(232, 243, 238, 0.22)";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(768, 132);
-  ctx.lineTo(768, 706);
-  ctx.stroke();
-
-  // Right half: Actuarial Mortality & Life Annuity Table
-  ctx.fillStyle = "#f7d070";
-  ctx.font = "600 30px ui-monospace, SFMono-Regular, monospace";
-  ctx.fillText("Tabla Actuarial de Mortalidad (i = 4%)", 810, 162);
-
-  ctx.fillStyle = "#f1f6f4";
-  ctx.font = "500 28px Georgia, serif";
-  ctx.fillText("äₓ = Σ vᵗ · ₜpₓ      Aₓ = 1 − d · äₓ", 810, 214);
-
-  // Table headers
-  const cols = [810, 910, 1060, 1220, 1358];
-  const headers = ["x", "lₓ", "qₓ", "äₓ", "eₓ"];
-  ctx.fillStyle = "#8fd4ff";
-  ctx.font = "700 27px ui-monospace, SFMono-Regular, monospace";
-  headers.forEach((h, idx) => ctx.fillText(h, cols[idx], 284));
-
-  ctx.strokeStyle = "rgba(232, 243, 238, 0.35)";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(806, 300);
-  ctx.lineTo(1468, 300);
-  ctx.stroke();
-
-  // Table rows
-  ctx.font = "500 26px ui-monospace, SFMono-Regular, monospace";
-  ACTUARIAL_SAMPLE_ROWS.forEach((row, rIdx) => {
-    const ry = 352 + rIdx * 62;
-    if (rIdx % 2 === 1) {
-      ctx.fillStyle = "rgba(255,255,255,0.035)";
-      ctx.fillRect(806, ry - 34, 662, 48);
-    }
-    ctx.fillStyle = "#eef6f2";
-    ctx.fillText(String(row.age), cols[0], ry);
-    ctx.fillText(row.lx, cols[1], ry);
-    ctx.fillStyle = "#f7d070";
-    ctx.fillText(row.qx, cols[2], ry);
-    ctx.fillStyle = "#9fe0ff";
-    ctx.fillText(row.ax, cols[3], ry);
-    ctx.fillStyle = "#eef6f2";
-    ctx.fillText(row.ex, cols[4], ry);
   });
+}
 
-  ctx.fillStyle = "#9fc0b5";
-  ctx.font = "500 23px ui-monospace, SFMono-Regular, monospace";
-  ctx.fillText("Reserva Matemática:  ₜVₓ = Aₓ₊ₜ − Pₓ · äₓ₊ₜ", 810, 672);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
+export function createRailMeshTexture() {
+  const tex = canvasMap(64, 64, (ctx) => {
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(64, 64);
+    ctx.moveTo(0, 64);
+    ctx.lineTo(64, 0);
+    ctx.stroke();
+  });
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(16, 10);
   return tex;
+}
+
+export const BOARD = {
+  width: 1800, height: 720,
+  origin: [456, 506],
+  sigma: 115, peak: 225,
+} as const;
+
+export function createBlackboardTexture() {
+  return canvasMap(BOARD.width, BOARD.height, (c) => {
+    const rand = seededRandom(204);
+    const white = "#edf2e8", yellow = "#f5ce78", blue = "#98d9fa";
+    const text = (s: string, x: number, y: number, size: number, color = white, width = 820) => {
+      c.fillStyle = color;
+      c.font = `${size}px Georgia, serif`;
+      c.fillText(s, x, y, width);
+    };
+    c.fillStyle = "#132c29";
+    c.fillRect(0, 0, 1800, 720);
+    for (let i = 0; i < 3600; i++) {
+      c.fillStyle = i % 2 ? "#ffffff04" : "#04141007";
+      c.fillRect(rand() * 1800, rand() * 720, 5 + rand() * 90, 1 + rand() * 21);
+    }
+    c.strokeStyle = "#ffffff66";
+    c.lineWidth = 2;
+    c.beginPath();
+    c.moveTo(900, 46); c.lineTo(900, 670);
+    c.moveTo(62, 121); c.lineTo(1738, 121);
+    c.moveTo(960, 313); c.lineTo(1738, 313);
+    c.stroke();
+    text("Distribución normal", 65, 92, 55, blue);
+    text("X ∼ N(μ, σ²)", 600, 92, 45);
+    text("f(x) = exp(−(x − μ)² / (2σ²)) / (σ√(2π))", 65, 184, 42);
+    text("E[X] = μ             Var(X) = σ²", 65, 239, 35);
+    const x = (z: number) => BOARD.origin[0] + z * BOARD.sigma;
+    const y = BOARD.origin[1];
+    c.fillStyle = white;
+    c.fillRect(x(-3.2), y, 6.4 * BOARD.sigma, 2);
+    ["μ−2σ", "μ−σ", "μ", "μ+σ", "μ+2σ"].forEach((label, i) => {
+      c.fillRect(x(i - 2), y, 2, 12);
+      c.textAlign = "center";
+      text(label, x(i - 2), y + 47, 30);
+    });
+    c.textAlign = "left";
+    text("P(|X − μ| ≤ σ) ≈ 68,27 %     ·     P(|X − μ| ≤ 2σ) ≈ 95,45 %", 69, 625, 35, yellow, 775);
+    text("Tabla de mortalidad", 955, 92, 55, yellow);
+    text("i = 4 %", 1580, 92, 40);
+    text("äₓ = Σ vᵗ · ₜpₓ                 Aₓ = 1 − d · äₓ", 955, 193, 43);
+    const columns = [964, 1070, 1256, 1453, 1620];
+    ["x", "lₓ", "qₓ", "äₓ", "eₓ"].forEach((label, i) => text(label, columns[i], 289, 44, blue));
+    ACTUARIAL_SAMPLE_ROWS.forEach(({ age, lx, qx, ax, ex }, row) => {
+      [String(age), lx, qx, ax, ex].forEach((value, i) => {
+        text(value, columns[i], 367 + row * 65, 40, i === 2 ? yellow : white);
+      });
+    });
+  });
+}
+
+export function softDisk() {
+  return canvasMap(128, 128, (ctx) => {
+    const radial = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+    radial.addColorStop(0, "#ffffff");
+    radial.addColorStop(0.4, "#ffffff86");
+    radial.addColorStop(1, "#ffffff00");
+    ctx.fillStyle = radial;
+    ctx.fillRect(0, 0, 128, 128);
+  });
 }
