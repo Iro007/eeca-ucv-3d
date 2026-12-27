@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useFrame, useLoader, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { createBlackboardTexture, createRailMeshTexture, createSignageTexture, softDisk } from "@/lib/textures";
@@ -21,7 +21,7 @@ const Daylight = createContext(weights.morning);
 export const useDaylight = () => useContext(Daylight);
 
 export function Resources({ children, timeOfDay }: { children: React.ReactNode; timeOfDay: TimeOfDay }) {
-  const light = useMemo(() => weights.morning.clone(), []);
+  const [light] = useState(() => weights[timeOfDay].clone());
   const invalidate = useThree((state) => state.invalidate);
   const starting = useRef(false);
   useLayoutEffect(() => {

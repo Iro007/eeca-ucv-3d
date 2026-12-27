@@ -1,7 +1,8 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Component, type ReactNode, useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { initialScene, sceneState } from "@/lib/rendering";
 import {
   CAMERA_PRESETS,
   CameraPresetId,
@@ -14,6 +15,19 @@ const EECACanvas = dynamic(
   { ssr: false }
 );
 
+class SceneBoundary extends Component<{ children: ReactNode; onError: () => void }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch() {
+    this.props.onError();
+  }
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
+
 export function EECAExperience() {
   const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>("morning");
   const [activePreset, setActivePreset] = useState<CameraPresetId>("aerial");
@@ -22,9 +36,16 @@ export function EECAExperience() {
   const [cutaway, setCutaway] = useState(false);
   const [recordingMode, setRecordingMode] = useState(false);
   const ownsFullscreen = useRef(false);
-  const [ready, setReady] = useState(false);
-  const onReady = useCallback(() => setReady(true), []);
+  const [{ status, retries }, dispatch] = useReducer(sceneState, initialScene);
+  const onReady = useCallback(() => dispatch("ready"), []);
+  const onLost = useCallback(() => dispatch("lost"), []);
   const [outside, setOutside] = useState<CameraPresetId>("aerial");
+
+  useEffect(() => {
+    if (status !== "recovering") return;
+    const timer = window.setTimeout(() => dispatch("retry"), 1000);
+    return () => window.clearTimeout(timer);
+  }, [status]);
 
   const handlePresetSelect = useCallback((id: CameraPresetId, source: "preset" | "cutaway" = "preset") => {
     const preset = CAMERA_PRESETS.find((p) => p.id === id);
@@ -118,18 +139,33 @@ export function EECAExperience() {
   }, [handlePresetSelect, toggleCutaway, toggleTour, toggleRecording, exitRecording]);
 
   return (
-    <main className="relative h-dvh w-screen overflow-hidden bg-[#090b10]" aria-busy={!ready}>
-      <EECACanvas
-        timeOfDay={timeOfDay}
-        activePreset={activePreset}
-        transitionTrigger={transitionTrigger}
-        autoTour={autoTour}
-        cutaway={cutaway}
-        onUserInteract={handleUserInteract}
-        onReady={onReady}
-      />
-      <div className={`scene-loading ${ready ? "is-ready" : ""}`} role="status">
-        {!ready && <span>Cargando EECA · UCV</span>}
+    <main className="relative h-dvh w-screen overflow-hidden bg-[#090b10]"
+      aria-busy={status === "loading" || status === "recovering"}>
+      {(status === "loading" || status === "ready") && (
+        <SceneBoundary onError={() => dispatch("failed")}>
+          <EECACanvas
+            timeOfDay={timeOfDay}
+            activePreset={activePreset}
+            transitionTrigger={transitionTrigger}
+            autoTour={autoTour}
+            cutaway={cutaway}
+            reduced={retries > 0}
+            onUserInteract={handleUserInteract}
+            onReady={onReady}
+            onLost={onLost}
+          />
+        </SceneBoundary>
+      )}
+      <div className={`scene-loading ${status === "ready" ? "is-ready" : ""}`} role="status">
+        {status === "failed" ? (
+          <div className="grid justify-items-center gap-4 px-5 text-center text-sm">
+            <p>No se pudo mostrar la escena 3D. Comprueba que WebGL 2 esté disponible.</p>
+            <button type="button" className="hud-button pointer-events-auto rounded-full bg-white/15"
+              onClick={() => dispatch("retry")}>Reintentar</button>
+          </div>
+        ) : status !== "ready" && (
+          <span>{status === "recovering" || retries ? "Restableciendo la vista 3D…" : "Cargando EECA · UCV"}</span>
+        )}
       </div>
       <EditorialHUD
         timeOfDay={timeOfDay}

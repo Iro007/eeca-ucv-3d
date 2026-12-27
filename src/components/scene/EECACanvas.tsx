@@ -1,8 +1,9 @@
 "use client";
 
-import { Suspense, useLayoutEffect, useRef } from "react";
+import { Suspense, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { Canvas, useThree } from "@react-three/fiber";
 import * as THREE from "three";
+import { renderDpr } from "@/lib/rendering";
 import {
   CAMERA_PRESETS,
   CameraPresetId,
@@ -20,8 +21,15 @@ interface EECACanvasProps {
   transitionTrigger: number;
   autoTour: boolean;
   cutaway: boolean;
+  reduced: boolean;
   onUserInteract: () => void;
   onReady: () => void;
+  onLost: () => void;
+}
+
+function watchViewport(resize: () => void) {
+  window.addEventListener("resize", resize);
+  return () => window.removeEventListener("resize", resize);
 }
 
 function StaticShadows({ onReady }: Pick<EECACanvasProps, "onReady">) {
@@ -44,18 +52,35 @@ export function EECACanvas({
   transitionTrigger,
   autoTour,
   cutaway,
+  reduced,
   onUserInteract,
   onReady,
+  onLost,
 }: EECACanvasProps) {
   const initialPreset = CAMERA_PRESETS[0];
   const openingRef = useRef(cutaway);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const dpr = useSyncExternalStore(watchViewport, () =>
+    renderDpr(window.innerWidth, window.innerHeight, window.devicePixelRatio, reduced)
+  );
+  useLayoutEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const lost = (event: Event) => {
+      event.preventDefault();
+      onLost();
+    };
+    canvas.addEventListener("webglcontextlost", lost);
+    return () => canvas.removeEventListener("webglcontextlost", lost);
+  }, [onLost]);
 
   return (
     <div className="fixed inset-0 h-full w-full bg-[#090b10]">
       <Canvas
+        ref={canvasRef}
         shadows="percentage"
         frameloop={autoTour || cutaway ? "always" : "demand"}
-        dpr={[1, 1.5]}
+        dpr={dpr}
         camera={{
           position: initialPreset.position,
           fov: initialPreset.fov,
@@ -70,7 +95,7 @@ export function EECACanvas({
       >
         <Suspense fallback={null}>
           <Resources timeOfDay={timeOfDay}>
-            <LightingAndAtmosphere timeOfDay={timeOfDay} />
+            <LightingAndAtmosphere timeOfDay={timeOfDay} reduced={reduced} />
             <EECABuilding openingRef={openingRef} />
             <CampusEnvironment />
             <CameraRig

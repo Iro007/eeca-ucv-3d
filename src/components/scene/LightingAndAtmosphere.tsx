@@ -76,7 +76,7 @@ const SKY_FRAGMENT = `
   }
 `;
 
-export function LightingAndAtmosphere({ timeOfDay }: { timeOfDay: TimeOfDay }) {
+export function LightingAndAtmosphere({ timeOfDay, reduced }: { timeOfDay: TimeOfDay; reduced: boolean }) {
   const { manana, tarde, "relieve-caracas": mountain } = useMaps();
   const weights = useDaylight();
   const haze = useMemo(() => new THREE.Color(), []);
@@ -98,7 +98,7 @@ export function LightingAndAtmosphere({ timeOfDay }: { timeOfDay: TimeOfDay }) {
   const tint = useMemo(() => new THREE.Color(), []);
   const small = useThree(({ size }) => size.width < 760);
   const quality = useThree(({ gl }) => gl.capabilities.maxSamples);
-  const shadowSize = small ? 2048 : 4096;
+  const shadowSize = small || reduced ? 2048 : 4096;
 
   useFrame(({ gl }) => {
     if (!sun.current || !fill.current || !ambient.current || !mist.current) return;
@@ -166,7 +166,7 @@ export function LightingAndAtmosphere({ timeOfDay }: { timeOfDay: TimeOfDay }) {
       />
       <hemisphereLight ref={fill} args={[initial.hemiSkyColor, initial.hemiGroundColor, initial.hemiIntensity]} />
       <ambientLight ref={ambient} color={initial.ambientColor} intensity={initial.ambientIntensity} />
-      <EffectComposer multisampling={Math.min(quality, small ? 2 : 4)}>
+      <EffectComposer multisampling={reduced ? 0 : Math.min(quality, small ? 2 : 4)}>
         <Bloom ref={bloom} luminanceThreshold={1.02} luminanceSmoothing={0.32}
           intensity={LIGHTING_THEMES[timeOfDay].bloomIntensity} mipmapBlur />
         <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
