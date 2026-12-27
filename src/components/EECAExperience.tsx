@@ -157,11 +157,15 @@ export function EECAExperience() {
         </SceneBoundary>
       )}
       <div className={`scene-loading ${status === "ready" ? "is-ready" : ""}`} role="status">
-        {status === "failed" ? (
+        {status === "failed" || status === "exhausted" ? (
           <div className="grid justify-items-center gap-4 px-5 text-center text-sm">
-            <p>No se pudo mostrar la escena 3D. Comprueba que WebGL 2 esté disponible.</p>
+            <p>{status === "failed"
+              ? "No se pudo cargar la escena 3D. Comprueba tu conexión y la disponibilidad de WebGL 2."
+              : "Se perdió la conexión con el sistema gráfico."}</p>
             <button type="button" className="hud-button pointer-events-auto rounded-full bg-white/15"
-              onClick={() => dispatch("retry")}>Reintentar</button>
+              onClick={() => status === "failed" ? window.location.reload() : dispatch("retry")}>
+              {status === "failed" ? "Recargar la página" : "Reintentar"}
+            </button>
           </div>
         ) : status !== "ready" && (
           <span>{status === "recovering" || retries ? "Restableciendo la vista 3D…" : "Cargando EECA · UCV"}</span>

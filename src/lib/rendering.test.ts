@@ -19,11 +19,18 @@ describe("WebGL recovery", () => {
       expect(state.status).toBe("recovering");
       state = sceneState(sceneState(state, "retry"), "ready");
     }
-    const failed = sceneState(state, "lost");
+    const exhausted = sceneState(state, "lost");
+    expect(exhausted.status).toBe("exhausted");
+    expect(sceneState(exhausted, "ready")).toBe(exhausted);
+    expect(sceneState(sceneState(exhausted, "retry"), "ready").status).toBe("ready");
+  });
+
+  it("does not remount cached loader failures in the same document", () => {
+    const failed = sceneState(initialScene, "failed");
     expect(failed.status).toBe("failed");
     expect(sceneState(failed, "ready")).toBe(failed);
-    expect(sceneState(sceneState(failed, "retry"), "ready").status).toBe("ready");
-    expect(sceneState(initialScene, "failed").status).toBe("failed");
+    expect(sceneState(failed, "lost")).toBe(failed);
+    expect(sceneState(failed, "retry")).toBe(failed);
   });
 
   it("preserves native 1080p and bounds high-DPI and recovery buffers", () => {

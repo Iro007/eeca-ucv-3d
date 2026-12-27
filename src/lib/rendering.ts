@@ -1,4 +1,4 @@
-export type SceneStatus = "loading" | "ready" | "recovering" | "failed";
+export type SceneStatus = "loading" | "ready" | "recovering" | "exhausted" | "failed";
 export type SceneEvent = "ready" | "lost" | "retry" | "failed";
 export const initialScene = { status: "loading" as SceneStatus, retries: 0 };
 
@@ -7,9 +7,10 @@ export function sceneState(state: typeof initialScene, event: SceneEvent): typeo
     case "ready":
       return state.status === "loading" ? { ...state, status: "ready" } : state;
     case "lost":
-      if (state.status === "recovering" || state.status === "failed") return state;
-      return { ...state, status: state.retries < 2 ? "recovering" : "failed" };
+      if (state.status !== "ready" && state.status !== "loading") return state;
+      return { ...state, status: state.retries < 2 ? "recovering" : "exhausted" };
     case "retry":
+      if (state.status !== "recovering" && state.status !== "exhausted") return state;
       return { status: "loading", retries: state.retries + 1 };
     case "failed":
       return { ...state, status: "failed" };
