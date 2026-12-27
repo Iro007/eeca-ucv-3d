@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import {
@@ -11,8 +11,8 @@ import {
 import {
   createBlackboardTexture,
   createConcreteTexture,
+  createRailMeshTexture,
   createSignageTexture,
-  createSintesisMuralTexture,
 } from "@/lib/textures";
 
 interface EECABuildingProps {
@@ -20,11 +20,22 @@ interface EECABuildingProps {
   cutaway: boolean;
 }
 
-const BUILDING_CENTER_Z = -4.0;
-const BUILDING_WIDTH = 36.0;
-const BUILDING_DEPTH = 11.4;
+const CELL = 2.11;
+const CELLS = 20;
+const WIDTH = CELL * CELLS;
+const X0 = -WIDTH / 2;
+const FRONT_Z = 1.0;
+const BACK_Z = -8.6;
+const BALCONY_DEPTH = 1.9;
 const FLOOR_HEIGHT = 3.4;
-const GROUND_HEIGHT = 4.0;
+const GROUND_HEIGHT = 3.6;
+const UPPER_FLOORS = 3;
+const ROOF_Y = GROUND_HEIGHT + UPPER_FLOORS * FLOOR_HEIGHT;
+const CLEAR_HEIGHT = FLOOR_HEIGHT - 0.18;
+const CLASSROOM_FLOOR = 1;
+const CUT_X0 = 0;
+const CUT_X1 = CELL * 4;
+const ENTRANCE_X = -CELL * 3;
 
 /**
  * Classroom 204: Showcase Statistics & Actuarial Science room on Floor 2
@@ -137,7 +148,7 @@ function ShowcaseClassroom({
 
   // Floor 2 center-east bay: X centered at +6.0, Y base at 7.45, Z centered at -2.2
   return (
-    <group position={[6.0, GROUND_HEIGHT + FLOOR_HEIGHT + 0.06, -2.2]}>
+    <group position={[CELL * 2, GROUND_HEIGHT + CLASSROOM_FLOOR * FLOOR_HEIGHT + 0.06, -2.2]}>
       {/* Warm wood-terrazzo classroom floor */}
       <mesh position={[0, 0.03, 0]} receiveShadow>
         <boxGeometry args={[8.6, 0.06, 6.2]} />
@@ -334,710 +345,421 @@ function ShowcaseClassroom({
   );
 }
 
-/**
- * Instanced concrete open-block celosía screen (Villanueva's iconic bloques calados)
- * protecting the exterior circulation/stairwell volumes.
- */
-function ConcreteCelosiaScreen({
-  position,
-  cols,
-  rows,
-  blockSize = 0.48,
-  depth = 0.26,
+type Inst = { p: [number, number, number]; s?: [number, number, number] };
+
+const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
+
+function Instances({
+  items,
+  geometry = UNIT_BOX,
   material,
+  castShadow = true,
+  children,
 }: {
-  position: [number, number, number];
-  cols: number;
-  rows: number;
-  blockSize?: number;
-  depth?: number;
-  material: THREE.Material;
+  items: Inst[];
+  geometry?: THREE.BufferGeometry;
+  material?: THREE.Material;
+  castShadow?: boolean;
+  children?: React.ReactNode;
 }) {
-  const horizRef = useRef<THREE.InstancedMesh>(null);
-  const vertRef = useRef<THREE.InstancedMesh>(null);
-  const diagRef = useRef<THREE.InstancedMesh>(null);
+  const ref = useRef<THREE.InstancedMesh>(null);
 
-  const count = cols * rows;
+  useLayoutEffect(() => {
+    const mesh = ref.current;
+    if (!mesh) return;
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const p = new THREE.Vector3();
+    const s = new THREE.Vector3();
+    items.forEach((it, i) => {
+      p.set(...it.p);
+      s.set(...(it.s ?? [1, 1, 1]));
+      m.compose(p, q, s);
+      mesh.setMatrixAt(i, m);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
+  }, [items]);
 
-  useEffect(() => {
-    const dummy = new THREE.Object3D();
-    const totalW = cols * blockSize;
-    const totalH = rows * blockSize;
-
-    let idx = 0;
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const x = -totalW / 2 + (c + 0.5) * blockSize;
-        const y = -totalH / 2 + (r + 0.5) * blockSize;
-
-        // Horizontal bar of each celosía block
-        if (horizRef.current) {
-          dummy.position.set(x, y - blockSize * 0.44, 0);
-          dummy.rotation.set(0, 0, 0);
-          dummy.scale.set(1, 1, 1);
-          dummy.updateMatrix();
-          horizRef.current.setMatrixAt(idx, dummy.matrix);
-        }
-
-        // Vertical rib of each celosía block
-        if (vertRef.current) {
-          dummy.position.set(x - blockSize * 0.44, y, 0);
-          dummy.rotation.set(0, 0, 0);
-          dummy.scale.set(1, 1, 1);
-          dummy.updateMatrix();
-          vertRef.current.setMatrixAt(idx, dummy.matrix);
-        }
-
-        // Inner geometric concrete baffle (alternating diagonal for Villanueva rhythm)
-        if (diagRef.current) {
-          dummy.position.set(x, y, 0);
-          dummy.rotation.set(0, 0, (r + c) % 2 === 0 ? Math.PI / 4 : -Math.PI / 4);
-          dummy.scale.set(1, 1, 1);
-          dummy.updateMatrix();
-          diagRef.current.setMatrixAt(idx, dummy.matrix);
-        }
-        idx++;
-      }
-    }
-
-    if (horizRef.current) horizRef.current.instanceMatrix.needsUpdate = true;
-    if (vertRef.current) vertRef.current.instanceMatrix.needsUpdate = true;
-    if (diagRef.current) diagRef.current.instanceMatrix.needsUpdate = true;
-  }, [cols, rows, blockSize]);
+  if (items.length === 0) return null;
 
   return (
-    <group position={position}>
-      <instancedMesh
-        ref={horizRef}
-        args={[undefined, undefined, count]}
-        material={material}
-        castShadow
-        receiveShadow
-      >
-        <boxGeometry args={[blockSize, blockSize * 0.14, depth]} />
-      </instancedMesh>
-      <instancedMesh
-        ref={vertRef}
-        args={[undefined, undefined, count]}
-        material={material}
-        castShadow
-        receiveShadow
-      >
-        <boxGeometry args={[blockSize * 0.14, blockSize, depth]} />
-      </instancedMesh>
-      <instancedMesh
-        ref={diagRef}
-        args={[undefined, undefined, count]}
-        material={material}
-        castShadow
-        receiveShadow
-      >
-        <boxGeometry args={[blockSize * 0.72, blockSize * 0.1, depth * 0.85]} />
-      </instancedMesh>
-    </group>
+    <instancedMesh
+      ref={ref}
+      args={[geometry, material, items.length]}
+      castShadow={castShadow}
+      receiveShadow
+    >
+      {children}
+    </instancedMesh>
   );
 }
 
-export function EECABuilding({ timeOfDay, cutaway }: EECABuildingProps) {
-  const cutawayFinsRef = useRef<THREE.Group>(null);
-  const windowEmissiveRef = useRef<THREE.MeshPhysicalMaterial>(null);
+/** Extruded profile in the (depth, height) plane, `thickness` wide along X. */
+function profileGeometry(points: [number, number][], thickness: number) {
+  const shape = new THREE.Shape();
+  points.forEach(([z, y], i) => (i === 0 ? shape.moveTo(z, y) : shape.lineTo(z, y)));
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: thickness,
+    bevelEnabled: false,
+  });
+  geo.rotateY(-Math.PI / 2);
+  geo.translate(thickness / 2, 0, 0);
+  return geo;
+}
 
-  const concreteTex = useMemo(() => createConcreteTexture("#dbd4c7", 6, 3), []);
-  const warmConcreteTex = useMemo(
-    () => createConcreteTexture("#ccc3b4", 4, 2),
+/**
+ * Sede de la EECA: Edificio 3 de las antiguas Residencias Estudiantiles
+ * (Villanueva, 1948-52). Bloque horizontal blanco de planta baja + 3 pisos,
+ * testeros ciegos, zócalo oscuro con ventanas de marco blanco y balcones
+ * corridos en voladizo (con tabiques inclinados y barandas de malla metálica)
+ * que actúan como protectores solares.
+ */
+export function EECABuilding({ timeOfDay, cutaway }: EECABuildingProps) {
+  const cutGroupRef = useRef<THREE.Group>(null);
+  const glassRef = useRef<THREE.MeshPhysicalMaterial>(null);
+  const kioskLightRef = useRef<THREE.MeshStandardMaterial>(null);
+
+  const pavementTex = useMemo(() => createConcreteTexture("#cfc9bd", 10, 2), []);
+  const signageTex = useMemo(() => createSignageTexture(), []);
+  const railTex = useMemo(() => createRailMeshTexture(), []);
+
+  const mats = useMemo(
+    () => ({
+      stucco: new THREE.MeshStandardMaterial({ color: "#e8e5de", roughness: 0.92 }),
+      soffit: new THREE.MeshStandardMaterial({ color: "#dedad2", roughness: 0.95 }),
+      base: new THREE.MeshStandardMaterial({ color: "#1b1d21", roughness: 0.85 }),
+      metal: new THREE.MeshStandardMaterial({
+        color: "#9aa0a6",
+        roughness: 0.45,
+        metalness: 0.75,
+      }),
+      door: new THREE.MeshStandardMaterial({ color: "#7c8890", roughness: 0.6 }),
+      cutGlass: new THREE.MeshPhysicalMaterial({
+        color: "#1c2a36",
+        roughness: 0.12,
+        metalness: 0.5,
+      }),
+      pavement: new THREE.MeshStandardMaterial({
+        map: pavementTex,
+        color: "#d9d4c9",
+        roughness: 0.9,
+      }),
+      railMesh: new THREE.MeshStandardMaterial({
+        map: railTex,
+        color: "#c9cdd1",
+        alphaTest: 0.35,
+        transparent: false,
+        side: THREE.DoubleSide,
+        roughness: 0.5,
+        metalness: 0.6,
+      }),
+    }),
+    [pavementTex, railTex]
+  );
+
+  const finGeo = useMemo(
+    () =>
+      profileGeometry(
+        [
+          [0, 0],
+          [0.5, 0],
+          [BALCONY_DEPTH - 0.3, CLEAR_HEIGHT],
+          [0, CLEAR_HEIGHT],
+        ],
+        0.1
+      ),
     []
   );
-  const muralTex = useMemo(() => createSintesisMuralTexture(), []);
-  const signageTex = useMemo(() => createSignageTexture(), []);
-
-  const concreteMat = useMemo(
+  const beamGeo = useMemo(
     () =>
-      new THREE.MeshStandardMaterial({
-        map: concreteTex,
-        color: "#ece7dc",
-        roughness: 0.82,
-        metalness: 0.04,
-      }),
-    [concreteTex]
-  );
-
-  const darkConcreteMat = useMemo(
-    () =>
-      new THREE.MeshStandardMaterial({
-        map: warmConcreteTex,
-        color: "#bdb4a5",
-        roughness: 0.88,
-        metalness: 0.05,
-      }),
-    [warmConcreteTex]
-  );
-
-  const briseSoleilMat = useMemo(
-    () =>
-      new THREE.MeshStandardMaterial({
-        map: concreteTex,
-        color: "#f2ede4",
-        roughness: 0.74,
-        metalness: 0.04,
-      }),
-    [concreteTex]
+      profileGeometry(
+        [
+          [0, 0],
+          [BALCONY_DEPTH - 0.05, 0],
+          [BALCONY_DEPTH - 0.05, -0.1],
+          [0, -0.48],
+        ],
+        0.22
+      ),
+    []
   );
 
   useEffect(() => {
     return () => {
-      concreteTex.dispose();
-      warmConcreteTex.dispose();
-      muralTex.dispose();
+      pavementTex.dispose();
       signageTex.dispose();
-      concreteMat.dispose();
-      darkConcreteMat.dispose();
-      briseSoleilMat.dispose();
+      railTex.dispose();
+      Object.values(mats).forEach((m) => m.dispose());
+      finGeo.dispose();
+      beamGeo.dispose();
     };
-  }, [
-    concreteTex,
-    warmConcreteTex,
-    muralTex,
-    signageTex,
-    concreteMat,
-    darkConcreteMat,
-    briseSoleilMat,
-  ]);
+  }, [pavementTex, signageTex, railTex, mats, finGeo, beamGeo]);
 
-  // Smoothly animate classroom cutaway brise-soleil retraction + window night glow
   useFrame((_, delta) => {
     const step = Math.min(1, delta * 5.0);
-    if (cutawayFinsRef.current) {
-      const targetScaleY = cutaway ? 0.02 : 1.0;
-      const targetPosY = cutaway ? 1.55 : 0.0;
-      cutawayFinsRef.current.scale.y = THREE.MathUtils.lerp(
-        cutawayFinsRef.current.scale.y,
-        targetScaleY,
-        step
-      );
-      cutawayFinsRef.current.position.y = THREE.MathUtils.lerp(
-        cutawayFinsRef.current.position.y,
-        targetPosY,
+    if (cutGroupRef.current) {
+      cutGroupRef.current.scale.y = THREE.MathUtils.lerp(
+        cutGroupRef.current.scale.y,
+        cutaway ? 0.012 : 1.0,
         step
       );
     }
-
-    if (windowEmissiveRef.current) {
-      const targetGlow = LIGHTING_THEMES[timeOfDay].windowGlow;
-      windowEmissiveRef.current.emissiveIntensity = THREE.MathUtils.lerp(
-        windowEmissiveRef.current.emissiveIntensity,
-        targetGlow,
+    const theme = LIGHTING_THEMES[timeOfDay];
+    if (glassRef.current) {
+      glassRef.current.emissiveIntensity = THREE.MathUtils.lerp(
+        glassRef.current.emissiveIntensity,
+        theme.windowGlow > 0.15 ? theme.windowGlow : 0,
+        step * 0.7
+      );
+    }
+    if (kioskLightRef.current) {
+      kioskLightRef.current.emissiveIntensity = THREE.MathUtils.lerp(
+        kioskLightRef.current.emissiveIntensity,
+        theme.lampIntensity * 2.2,
         step * 0.7
       );
     }
   });
 
-  // Structural column X coordinates (7 bays across 36m = 6m rhythm)
-  const columnXs = [-16.8, -11.2, -5.6, 0.0, 5.6, 11.2, 16.8];
-  const upperFloors = [0, 1, 2]; // Floors 1, 2, 3 above Planta Baja
+  const parts = useMemo(() => {
+    const stucco: Inst[] = [];
+    const glass: Inst[] = [];
+    const doors: Inst[] = [];
+    const metal: Inst[] = [];
+    const mesh: Inst[] = [];
+    const fins: Inst[] = [];
+    const beams: Inst[] = [];
+    const frames: Inst[] = [];
+    const cut = {
+      stucco: [] as Inst[],
+      glass: [] as Inst[],
+      doors: [] as Inst[],
+      metal: [] as Inst[],
+      mesh: [] as Inst[],
+      fins: [] as Inst[],
+    };
 
-  // Brise-soleil vertical fin X positions across front facade
-  const finXs = useMemo(() => {
-    const xs: number[] = [];
-    for (let x = -16.6; x <= 16.65; x += 1.05) {
-      xs.push(Number(x.toFixed(2)));
+    const railZ = FRONT_Z + BALCONY_DEPTH - 0.07;
+    const cutBase = GROUND_HEIGHT + CLASSROOM_FLOOR * FLOOR_HEIGHT;
+
+    for (let f = 0; f < UPPER_FLOORS; f++) {
+      const base = GROUND_HEIGHT + f * FLOOR_HEIGHT;
+
+      for (let c = 0; c < CELLS; c++) {
+        const x0 = X0 + c * CELL;
+        const cx = x0 + CELL / 2;
+        const isCut =
+          f === CLASSROOM_FLOOR && x0 >= CUT_X0 - 0.01 && x0 < CUT_X1 - 0.01;
+        const y = isCut ? 0 : base;
+        const t = isCut ? cut : { stucco, glass, doors, metal, mesh, fins };
+
+        // Balcony back wall with a door and a window per room
+        t.stucco.push({
+          p: [cx, y + FLOOR_HEIGHT / 2, FRONT_Z - 0.12],
+          s: [CELL, FLOOR_HEIGHT, 0.24],
+        });
+        t.doors.push({ p: [cx - 0.48, y + 1.2, FRONT_Z + 0.01], s: [0.86, 2.2, 0.05] });
+        t.glass.push({ p: [cx + 0.48, y + 1.75, FRONT_Z + 0.01], s: [0.8, 1.1, 0.05] });
+        t.glass.push({ p: [cx - 0.48, y + 2.55, FRONT_Z + 0.01], s: [0.86, 0.4, 0.05] });
+
+        // Railing: metal mesh, top rail and a solid white panel
+        t.mesh.push({ p: [cx, y + 0.6, railZ], s: [CELL - 0.1, 0.86, 0.015] });
+        t.metal.push({ p: [cx, y + 1.06, railZ], s: [CELL, 0.05, 0.05] });
+        t.metal.push({ p: [cx, y + 0.16, railZ], s: [CELL, 0.035, 0.035] });
+        t.stucco.push({ p: [cx + 0.48, y + 0.6, railZ + 0.02], s: [0.98, 0.7, 0.04] });
+
+        // Slanted partition between rooms
+        if (c > 0) {
+          const finIsCut = isCut && x0 > CUT_X0 + 0.01;
+          (finIsCut ? cut.fins : fins).push({
+            p: [x0, finIsCut ? 0.09 : base + 0.09, FRONT_Z],
+          });
+        }
+      }
+
+      // Framed white panels closing both balcony ends
+      for (const ex of [X0 + 0.03, X0 + WIDTH - 0.03]) {
+        stucco.push({ p: [ex, base + 0.62, FRONT_Z + 0.95], s: [0.06, 0.78, 1.6] });
+        stucco.push({ p: [ex, base + 2.3, FRONT_Z + 0.95], s: [0.06, 1.1, 1.6] });
+        metal.push({ p: [ex, base + 1.06, FRONT_Z + 0.95], s: [0.07, 0.05, 1.75] });
+        metal.push({ p: [ex, base + 1.6, railZ], s: [0.06, 3.0, 0.06] });
+      }
     }
-    return xs;
+
+    // Tapered cantilever beams under every balcony slab and the roof eave
+    for (let f = 0; f <= UPPER_FLOORS; f++) {
+      const base = GROUND_HEIGHT + f * FLOOR_HEIGHT;
+      for (let c = 0; c <= CELLS; c++) {
+        const off = c === 0 ? 0.11 : c === CELLS ? -0.11 : 0;
+        beams.push({ p: [X0 + c * CELL + off, base - 0.09, FRONT_Z] });
+      }
+    }
+
+    // Ground floor: white-framed multi-pane windows on the dark base
+    for (let c = 0; c < CELLS; c++) {
+      const cx = X0 + c * CELL + CELL / 2;
+      if (Math.abs(cx - ENTRANCE_X) < CELL) continue;
+      const z = FRONT_Z - 0.1;
+      frames.push({ p: [cx, 2.05, z + 0.02], s: [1.5, 1.4, 0.06] });
+      glass.push({ p: [cx, 2.05, z + 0.04], s: [1.36, 1.26, 0.05] });
+      frames.push({ p: [cx - 0.23, 2.05, z + 0.07], s: [0.04, 1.26, 0.03] });
+      frames.push({ p: [cx + 0.23, 2.05, z + 0.07], s: [0.04, 1.26, 0.03] });
+      frames.push({ p: [cx, 2.05, z + 0.07], s: [1.36, 0.04, 0.03] });
+    }
+
+    // Rear façade: regular window rhythm on every level
+    for (let f = 0; f <= UPPER_FLOORS; f++) {
+      const base = f === 0 ? 0.3 : GROUND_HEIGHT + (f - 1) * FLOOR_HEIGHT;
+      for (let c = 0; c < CELLS; c++) {
+        const cx = X0 + c * CELL + CELL / 2;
+        glass.push({ p: [cx, base + 1.75, BACK_Z - 0.14], s: [1.45, 1.15, 0.05] });
+      }
+    }
+
+    return { stucco, glass, doors, metal, mesh, fins, beams, frames, cut, cutBase };
   }, []);
 
-  const frontZ = BUILDING_CENTER_Z + BUILDING_DEPTH / 2; // +1.7
-  const backZ = BUILDING_CENTER_Z - BUILDING_DEPTH / 2; // -9.7
+  const depth = FRONT_Z - BACK_Z;
+  const midZ = (FRONT_Z + BACK_Z) / 2;
+  const slabDepth = depth + BALCONY_DEPTH;
+  const slabZ = BACK_Z + slabDepth / 2;
 
   return (
     <group name="eeca-ucv-building">
-      {/* ================================================================= */}
-      {/* 1. RAISED CONCRETE PODIUM & ENTRANCE STEPS                        */}
-      {/* ================================================================= */}
-      <mesh
-        position={[0, 0.16, BUILDING_CENTER_Z + 0.4]}
-        material={darkConcreteMat}
-        receiveShadow
-        castShadow
-      >
-        <boxGeometry args={[BUILDING_WIDTH + 3.2, 0.32, BUILDING_DEPTH + 3.4]} />
-      </mesh>
-      {/* Front wide entrance steps */}
-      <mesh
-        position={[0, 0.08, frontZ + 2.55]}
-        material={darkConcreteMat}
-        receiveShadow
-      >
-        <boxGeometry args={[14.5, 0.16, 1.3]} />
+      {/* Concrete walkway along the façade */}
+      <mesh position={[0, 0.05, FRONT_Z + 2.3]} material={mats.pavement} receiveShadow>
+        <boxGeometry args={[WIDTH + 6, 0.1, 5.4]} />
       </mesh>
 
-      {/* ================================================================= */}
-      {/* 2. PLANTA BAJA — VILLANUEVA PILOTIS, LOBBY & SÍNTESIS MURAL       */}
-      {/* ================================================================= */}
-      {columnXs.map((cx) =>
-        [frontZ - 0.65, BUILDING_CENTER_Z, backZ + 0.65].map((cz, rowIdx) => (
-          <group key={`piloti-${cx}-${rowIdx}`} position={[cx, 0.32, cz]}>
-            {/* Sculpted cylindrical exposed concrete piloti */}
-            <mesh
-              position={[0, (GROUND_HEIGHT - 0.32) / 2, 0]}
-              material={concreteMat}
-              castShadow
-              receiveShadow
-            >
-              <cylinderGeometry args={[0.38, 0.44, GROUND_HEIGHT - 0.32, 20]} />
-            </mesh>
-            {/* Subtle structural capital flare */}
-            <mesh
-              position={[0, GROUND_HEIGHT - 0.48, 0]}
-              material={darkConcreteMat}
-              castShadow
-            >
-              <cylinderGeometry args={[0.56, 0.39, 0.32, 20]} />
-            </mesh>
-          </group>
-        ))
-      )}
+      {/* Blank white end walls and rear wall */}
+      {[-1, 1].map((side) => (
+        <mesh
+          key={`end-${side}`}
+          position={[side * (WIDTH / 2 - 0.15), ROOF_Y / 2, midZ]}
+          material={mats.stucco}
+          castShadow
+          receiveShadow
+        >
+          <boxGeometry args={[0.3, ROOF_Y, depth]} />
+        </mesh>
+      ))}
+      <mesh position={[0, ROOF_Y / 2, BACK_Z + 0.15]} material={mats.stucco} castShadow receiveShadow>
+        <boxGeometry args={[WIDTH, ROOF_Y, 0.3]} />
+      </mesh>
 
-      {/* Recessed ground-floor glazed entrance lobby */}
-      <mesh position={[-5.2, 2.05, BUILDING_CENTER_Z - 1.2]} castShadow receiveShadow>
-        <boxGeometry args={[12.5, 3.45, 5.4]} />
+      {/* Dark ground-floor base, recessed under the first balcony */}
+      <mesh position={[0, GROUND_HEIGHT / 2, FRONT_Z - 0.25]} material={mats.base} castShadow receiveShadow>
+        <boxGeometry args={[WIDTH - 0.6, GROUND_HEIGHT, 0.3]} />
+      </mesh>
+
+      {/* Entrance portal with the school's bronze plaque */}
+      <group position={[ENTRANCE_X, 0, FRONT_Z - 0.1]}>
+        <mesh position={[0, GROUND_HEIGHT / 2 - 0.1, 0]} material={mats.stucco} receiveShadow>
+          <boxGeometry args={[CELL * 2, GROUND_HEIGHT - 0.2, 0.34]} />
+        </mesh>
+        <mesh position={[-0.75, 1.3, 0.16]} material={mats.cutGlass}>
+          <boxGeometry args={[2.1, 2.5, 0.06]} />
+        </mesh>
+        <mesh position={[-0.75, 1.3, 0.2]} material={mats.metal}>
+          <boxGeometry args={[0.05, 2.5, 0.03]} />
+        </mesh>
+        <mesh position={[1.2, 2.05, 0.18]}>
+          <planeGeometry args={[1.55, 0.323]} />
+          <meshStandardMaterial map={signageTex} roughness={0.5} metalness={0.45} />
+        </mesh>
+        <mesh position={[0, 0.16, 1.1]} material={mats.pavement} receiveShadow>
+          <boxGeometry args={[CELL * 2, 0.12, 2.0]} />
+        </mesh>
+      </group>
+
+      {/* Large plaque on the blank east end wall */}
+      <mesh position={[WIDTH / 2 + 0.02, 2.75, midZ]} rotation={[0, Math.PI / 2, 0]}>
+        <planeGeometry args={[6.2, 1.292]} />
+        <meshStandardMaterial map={signageTex} roughness={0.5} metalness={0.45} />
+      </mesh>
+
+      {/* Floor / balcony slabs and thin roof slab with eave */}
+      {Array.from({ length: UPPER_FLOORS }, (_, f) => (
+        <mesh
+          key={`slab-${f}`}
+          position={[0, GROUND_HEIGHT + f * FLOOR_HEIGHT, slabZ]}
+          material={mats.soffit}
+          castShadow
+          receiveShadow
+        >
+          <boxGeometry args={[WIDTH, 0.18, slabDepth]} />
+        </mesh>
+      ))}
+      <mesh position={[0, ROOF_Y + 0.02, slabZ + 0.05]} material={mats.stucco} castShadow receiveShadow>
+        <boxGeometry args={[WIDTH + 0.3, 0.22, slabDepth + 0.5]} />
+      </mesh>
+
+      <Instances items={parts.stucco} material={mats.stucco} />
+      <Instances items={parts.frames} material={mats.stucco} castShadow={false} />
+      <Instances items={parts.doors} material={mats.door} castShadow={false} />
+      <Instances items={parts.metal} material={mats.metal} />
+      <Instances items={parts.mesh} material={mats.railMesh} />
+      <Instances items={parts.fins} geometry={finGeo} material={mats.stucco} />
+      <Instances items={parts.beams} geometry={beamGeo} material={mats.soffit} />
+      <Instances items={parts.glass} castShadow={false}>
         <meshPhysicalMaterial
-          color="#243a4d"
-          roughness={0.14}
-          metalness={0.18}
-          transmission={0.15}
-          reflectivity={0.85}
-          emissive="#ffcf8c"
-          emissiveIntensity={LIGHTING_THEMES[timeOfDay].windowGlow * 0.65}
+          ref={glassRef}
+          color="#1c2a36"
+          roughness={0.12}
+          metalness={0.5}
+          emissive="#ffc57d"
+          emissiveIntensity={0}
         />
-      </mesh>
+      </Instances>
 
-      {/* Iconic Síntesis de las Artes Polychrome Ceramic Mosaic Mural Wall */}
-      <group position={[7.4, 2.1, BUILDING_CENTER_Z + 0.65]}>
-        {/* Structural backing concrete wall */}
-        <mesh material={darkConcreteMat} castShadow receiveShadow>
-          <boxGeometry args={[11.4, 3.35, 0.42]} />
-        </mesh>
-        {/* Front polychrome ceramic mural face */}
-        <mesh position={[0, 0, 0.22]} receiveShadow>
-          <planeGeometry args={[11.1, 3.12]} />
-          <meshStandardMaterial
-            map={muralTex}
-            roughness={0.34}
-            metalness={0.08}
-          />
-        </mesh>
-        {/* Back face mural too so walking behind reveals art */}
-        <mesh position={[0, 0, -0.22]} rotation={[0, Math.PI, 0]}>
-          <planeGeometry args={[11.1, 3.12]} />
-          <meshStandardMaterial
-            map={muralTex}
-            roughness={0.34}
-            metalness={0.08}
-          />
-        </mesh>
+      {/* Balcony bays in front of Aula 204 — fold away in cutaway mode */}
+      <group ref={cutGroupRef} position={[0, parts.cutBase, 0]}>
+        <Instances items={parts.cut.stucco} material={mats.stucco} />
+        <Instances items={parts.cut.doors} material={mats.door} castShadow={false} />
+        <Instances items={parts.cut.glass} material={mats.cutGlass} castShadow={false} />
+        <Instances items={parts.cut.metal} material={mats.metal} />
+        <Instances items={parts.cut.mesh} material={mats.railMesh} />
+        <Instances items={parts.cut.fins} geometry={finGeo} material={mats.stucco} />
       </group>
 
-      {/* Cantilevered Entrance Canopy + Architectural Signage "EECA · UCV" */}
-      <group position={[-5.0, GROUND_HEIGHT - 0.12, frontZ + 1.45]}>
-        {/* Thin cantilevered concrete marquee */}
-        <mesh material={concreteMat} castShadow receiveShadow>
-          <boxGeometry args={[11.4, 0.26, 3.3]} />
+      {/* Campus coffee kiosk with its orange roof beside the east end wall */}
+      <group position={[27.5, 0, 6.5]} rotation={[0, -0.25, 0]}>
+        <mesh position={[0, 1.2, 0]} castShadow receiveShadow>
+          <boxGeometry args={[2.6, 2.4, 2.4]} />
+          <meshStandardMaterial color="#b9bdc1" roughness={0.4} metalness={0.6} />
         </mesh>
-        {/* UCV Cobalt Blue soffit accent trim */}
-        <mesh position={[0, -0.15, 0.2]}>
-          <boxGeometry args={[11.1, 0.05, 2.9]} />
-          <meshStandardMaterial color="#0d4c92" roughness={0.5} />
-        </mesh>
-        {/* Crisp mounted architectural plaque */}
-        <mesh position={[0, 0.48, 1.66]} castShadow>
-          <boxGeometry args={[7.4, 1.48, 0.14]} />
-          <meshStandardMaterial color="#181e27" roughness={0.4} metalness={0.55} />
-        </mesh>
-        <mesh position={[0, 0.48, 1.74]}>
-          <planeGeometry args={[7.22, 1.38]} />
+        <mesh position={[0, 1.5, 1.22]}>
+          <boxGeometry args={[1.9, 1.0, 0.04]} />
           <meshStandardMaterial
-            map={signageTex}
-            emissiveMap={signageTex}
-            emissive="#dceeff"
-            emissiveIntensity={
-              timeOfDay === "night" ? 0.65 : timeOfDay === "sunset" ? 0.22 : 0.06
-            }
-            roughness={0.35}
+            ref={kioskLightRef}
+            color="#2a2420"
+            emissive="#ffb866"
+            emissiveIntensity={0}
           />
         </mesh>
-      </group>
-
-      {/* ================================================================= */}
-      {/* 3. UPPER ACADEMIC LEVELS (FLOORS 1, 2, 3) + CANTILEVERED SLABS    */}
-      {/* ================================================================= */}
-      {upperFloors.map((floorIdx) => {
-        const baseY = GROUND_HEIGHT + floorIdx * FLOOR_HEIGHT;
-        const midY = baseY + FLOOR_HEIGHT / 2;
-        const isClassroomFloor = floorIdx === 1;
-
-        return (
-          <group key={`floor-${floorIdx}`}>
-            {/* Deep cantilevered horizontal floor slab + balcony sun-ledge */}
-            <mesh
-              position={[0, baseY, BUILDING_CENTER_Z + 0.35]}
-              material={concreteMat}
-              castShadow
-              receiveShadow
-            >
-              <boxGeometry
-                args={[BUILDING_WIDTH + 0.8, 0.34, BUILDING_DEPTH + 1.5]}
-              />
+        <mesh position={[0, 0.95, 1.5]} castShadow>
+          <boxGeometry args={[2.6, 0.08, 0.6]} />
+          <meshStandardMaterial color="#d8d8d6" roughness={0.5} />
+        </mesh>
+        <mesh position={[0, 2.62, 0.4]} rotation={[0.05, 0, 0]} castShadow receiveShadow>
+          <boxGeometry args={[7.0, 0.16, 5.2]} />
+          <meshStandardMaterial color="#e06a1e" roughness={0.55} />
+        </mesh>
+        {[-1.2, -0.4, 0.4, 1.2].map((sx) => (
+          <group key={`stool-${sx}`} position={[sx, 0, 2.25]}>
+            <mesh position={[0, 0.38, 0]} material={mats.metal}>
+              <cylinderGeometry args={[0.03, 0.03, 0.76, 8]} />
             </mesh>
-
-            {/* Terracotta / UCV-blue subtle modernist spandrel accent strip */}
-            <mesh position={[0, baseY + 0.28, frontZ + 0.96]}>
-              <boxGeometry args={[BUILDING_WIDTH + 0.72, 0.16, 0.12]} />
-              <meshStandardMaterial
-                color={floorIdx === 1 ? "#0d4c92" : "#c85630"}
-                roughness={0.55}
-              />
+            <mesh position={[0, 0.78, 0]}>
+              <cylinderGeometry args={[0.19, 0.19, 0.05, 16]} />
+              <meshStandardMaterial color="#f1efe9" roughness={0.6} />
             </mesh>
-
-            {/* Main recessed academic core massing (leaving open showcase bay on Floor 2!) */}
-            {isClassroomFloor ? (
-              <>
-                {/* Left wing of Floor 2 (X: -17.6 to +1.6) */}
-                <mesh
-                  position={[-8.0, midY, BUILDING_CENTER_Z - 0.5]}
-                  material={concreteMat}
-                  castShadow
-                  receiveShadow
-                >
-                  <boxGeometry args={[19.2, FLOOR_HEIGHT - 0.34, BUILDING_DEPTH - 1.4]} />
-                </mesh>
-                {/* Right end cap of Floor 2 (X: +10.4 to +17.6) */}
-                <mesh
-                  position={[14.0, midY, BUILDING_CENTER_Z - 0.5]}
-                  material={concreteMat}
-                  castShadow
-                  receiveShadow
-                >
-                  <boxGeometry args={[7.2, FLOOR_HEIGHT - 0.34, BUILDING_DEPTH - 1.4]} />
-                </mesh>
-                {/* North corridor behind Showcase Classroom */}
-                <mesh
-                  position={[6.0, midY, backZ + 1.9]}
-                  material={concreteMat}
-                  castShadow
-                  receiveShadow
-                >
-                  <boxGeometry args={[9.0, FLOOR_HEIGHT - 0.34, 3.6]} />
-                </mesh>
-              </>
-            ) : (
-              <mesh
-                position={[0, midY, BUILDING_CENTER_Z - 0.5]}
-                material={concreteMat}
-                castShadow
-                receiveShadow
-              >
-                <boxGeometry
-                  args={[BUILDING_WIDTH - 0.8, FLOOR_HEIGHT - 0.34, BUILDING_DEPTH - 1.4]}
-                />
-              </mesh>
-            )}
-
-            {/* Continuous Ribbon Windows on South (+Z) Facade */}
-            {isClassroomFloor ? (
-              <>
-                {/* Left wing ribbon glass */}
-                <mesh position={[-8.0, midY + 0.12, frontZ - 0.18]}>
-                  <boxGeometry args={[18.8, 2.05, 0.08]} />
-                  <meshPhysicalMaterial
-                    ref={windowEmissiveRef}
-                    color="#1f3649"
-                    roughness={0.12}
-                    metalness={0.22}
-                    reflectivity={0.9}
-                    emissive="#ffcf8a"
-                    emissiveIntensity={LIGHTING_THEMES[timeOfDay].windowGlow}
-                  />
-                </mesh>
-                {/* Right wing ribbon glass */}
-                <mesh position={[14.0, midY + 0.12, frontZ - 0.18]}>
-                  <boxGeometry args={[6.8, 2.05, 0.08]} />
-                  <meshPhysicalMaterial
-                    color="#1f3649"
-                    roughness={0.12}
-                    metalness={0.22}
-                    reflectivity={0.9}
-                    emissive="#ffcf8a"
-                    emissiveIntensity={LIGHTING_THEMES[timeOfDay].windowGlow}
-                  />
-                </mesh>
-                {/* Clear frameless showcase glass in front of Aula 204 (fades open in cutaway) */}
-                {!cutaway && (
-                  <mesh position={[6.0, midY + 0.05, frontZ - 0.15]}>
-                    <planeGeometry args={[8.6, 2.85]} />
-                    <meshPhysicalMaterial
-                      color="#9ec5e6"
-                      roughness={0.08}
-                      metalness={0.1}
-                      transparent
-                      opacity={0.22}
-                    />
-                  </mesh>
-                )}
-              </>
-            ) : (
-              <mesh position={[0, midY + 0.12, frontZ - 0.18]}>
-                <boxGeometry args={[BUILDING_WIDTH - 1.6, 2.05, 0.08]} />
-                <meshPhysicalMaterial
-                  color="#1f3649"
-                  roughness={0.12}
-                  metalness={0.22}
-                  reflectivity={0.9}
-                  emissive="#ffcf8a"
-                  emissiveIntensity={LIGHTING_THEMES[timeOfDay].windowGlow}
-                />
-              </mesh>
-            )}
-
-            {/* North (-Z) Ribbon Windows facing El Ávila */}
-            <mesh position={[0, midY + 0.12, backZ + 0.16]}>
-              <boxGeometry args={[BUILDING_WIDTH - 2.4, 1.95, 0.08]} />
-              <meshPhysicalMaterial
-                color="#1f3649"
-                roughness={0.14}
-                metalness={0.2}
-                emissive="#ffcf8a"
-                emissiveIntensity={LIGHTING_THEMES[timeOfDay].windowGlow * 0.75}
-              />
-            </mesh>
-
-            {/* Rhythmic Vertical Concrete Brise-Soleil (Quiebrasoles) */}
-            {finXs.map((fx) => {
-              const inCutawayZone =
-                isClassroomFloor && fx >= 1.65 && fx <= 10.35;
-              if (inCutawayZone) return null;
-              return (
-                <mesh
-                  key={`fin-${floorIdx}-${fx}`}
-                  position={[fx, midY, frontZ + 0.56]}
-                  rotation={[0, 0.24, 0]}
-                  material={briseSoleilMat}
-                  castShadow
-                  receiveShadow
-                >
-                  <boxGeometry args={[0.12, FLOOR_HEIGHT - 0.34, 0.92]} />
-                </mesh>
-              );
-            })}
-
-            {/* Retractable Brise-Soleil Fins over Aula 204 for smooth Cutaway toggle */}
-            {isClassroomFloor && (
-              <group ref={cutawayFinsRef}>
-                {finXs
-                  .filter((fx) => fx >= 1.65 && fx <= 10.35)
-                  .map((fx) => (
-                    <mesh
-                      key={`cutaway-fin-${fx}`}
-                      position={[fx, midY, frontZ + 0.56]}
-                      rotation={[0, 0.24, 0]}
-                      material={briseSoleilMat}
-                      castShadow
-                      receiveShadow
-                    >
-                      <boxGeometry args={[0.12, FLOOR_HEIGHT - 0.34, 0.92]} />
-                    </mesh>
-                  ))}
-              </group>
-            )}
-
-            {/* Horizontal Concrete Romanilla Louver Blade mid-window */}
-            <mesh
-              position={[isClassroomFloor ? -8.0 : 0, midY + 0.55, frontZ + 0.78]}
-              material={briseSoleilMat}
-              castShadow
-            >
-              <boxGeometry
-                args={[isClassroomFloor ? 18.8 : BUILDING_WIDTH - 1.2, 0.08, 0.42]}
-              />
-            </mesh>
-            {isClassroomFloor && (
-              <mesh
-                position={[14.0, midY + 0.55, frontZ + 0.78]}
-                material={briseSoleilMat}
-                castShadow
-              >
-                <boxGeometry args={[6.6, 0.08, 0.42]} />
-              </mesh>
-            )}
-
-            {/* Dark anodized expansion-joint reveals articulating the 6 UCV modules */}
-            {[-11.2, 0.0, 11.2].map((jx) => (
-              <mesh
-                key={`joint-${floorIdx}-${jx}`}
-                position={[jx, midY, frontZ + 0.98]}
-              >
-                <boxGeometry args={[0.14, FLOOR_HEIGHT - 0.1, 0.14]} />
-                <meshStandardMaterial color="#3c3a37" roughness={0.8} />
-              </mesh>
-            ))}
           </group>
-        );
-      })}
-
-      {/* ================================================================= */}
-      {/* 4. CANTILEVERED FLAT ROOF, ROOFTOP PERGOLA & MECHANICAL VOLUME    */}
-      {/* ================================================================= */}
-      {(() => {
-        const roofY = GROUND_HEIGHT + upperFloors.length * FLOOR_HEIGHT; // 14.2
-        return (
-          <group position={[0, roofY, BUILDING_CENTER_Z]}>
-            {/* Deep cantilevered flat roof slab */}
-            <mesh
-              position={[0, 0, 0.45]}
-              material={concreteMat}
-              castShadow
-              receiveShadow
-            >
-              <boxGeometry
-                args={[BUILDING_WIDTH + 1.8, 0.42, BUILDING_DEPTH + 2.4]}
-              />
-            </mesh>
-            {/* Parapet lip */}
-            <mesh position={[0, 0.42, 0.45]} material={darkConcreteMat}>
-              <boxGeometry
-                args={[BUILDING_WIDTH + 1.5, 0.45, BUILDING_DEPTH + 2.0]}
-              />
-            </mesh>
-            {/* Sculpted rooftop circulation / mechanical penthouse volume */}
-            <mesh
-              position={[-9.5, 1.45, -1.2]}
-              material={concreteMat}
-              castShadow
-              receiveShadow
-            >
-              <boxGeometry args={[9.2, 2.05, 5.2]} />
-            </mesh>
-            {/* Ochre modernist accent panel on penthouse */}
-            <mesh position={[-9.5, 1.45, 1.43]}>
-              <planeGeometry args={[8.4, 1.55]} />
-              <meshStandardMaterial color="#d8a32e" roughness={0.62} />
-            </mesh>
-
-            {/* Open concrete rooftop shade pergola over east terrace */}
-            <group position={[8.5, 1.55, 0.2]}>
-              {[-6.5, 0, 6.5].map((px) =>
-                [-2.2, 2.2].map((pz) => (
-                  <mesh
-                    key={`pcol-${px}-${pz}`}
-                    position={[px, -0.65, pz]}
-                    material={concreteMat}
-                    castShadow
-                  >
-                    <boxGeometry args={[0.26, 1.65, 0.26]} />
-                  </mesh>
-                ))
-              )}
-              {/* Longitudinal beams */}
-              {[-2.2, 2.2].map((pz) => (
-                <mesh
-                  key={`pbeam-${pz}`}
-                  position={[0, 0.16, pz]}
-                  material={concreteMat}
-                  castShadow
-                >
-                  <boxGeometry args={[14.2, 0.24, 0.28]} />
-                </mesh>
-              ))}
-              {/* Transverse sun-shading slats */}
-              {Array.from({ length: 15 }, (_, idx) => -6.3 + idx * 0.9).map(
-                (sx) => (
-                  <mesh
-                    key={`pslat-${sx}`}
-                    position={[sx, 0.26, 0]}
-                    material={briseSoleilMat}
-                    castShadow
-                  >
-                    <boxGeometry args={[0.14, 0.22, 5.4]} />
-                  </mesh>
-                )
-              )}
-            </group>
-          </group>
-        );
-      })()}
-
-      {/* ================================================================= */}
-      {/* 5. EAST & WEST STAIRWELL TOWERS WITH OPEN CONCRETE CELOSÍAS       */}
-      {/* ================================================================= */}
-      {/* East Stairwell Tower (with Villanueva open-block celosía + exterior stair) */}
-      <group position={[BUILDING_WIDTH / 2 + 1.85, 0, BUILDING_CENTER_Z + 0.1]}>
-        <mesh
-          position={[0, 7.6, -2.2]}
-          material={concreteMat}
-          castShadow
-          receiveShadow
-        >
-          <boxGeometry args={[3.6, 15.2, 5.4]} />
-        </mesh>
-        {/* UCV Cobalt vertical architectural fin */}
-        <mesh position={[1.88, 7.7, 0.9]} castShadow>
-          <boxGeometry args={[0.22, 14.8, 1.6]} />
-          <meshStandardMaterial color="#0d4c92" roughness={0.52} />
-        </mesh>
-        {/* Open-block Concrete Celosía Screen on South face of Stairwell */}
-        <ConcreteCelosiaScreen
-          position={[0, 8.9, 2.65]}
-          cols={6}
-          rows={20}
-          blockSize={0.52}
-          depth={0.28}
-          material={briseSoleilMat}
-        />
-        {/* Warm interior stairwell glow behind the celosía at night */}
-        <mesh position={[0, 8.9, 2.25]}>
-          <planeGeometry args={[2.9, 10.0]} />
-          <meshStandardMaterial
-            color="#ffe0a8"
-            emissive="#ffbe66"
-            emissiveIntensity={LIGHTING_THEMES[timeOfDay].windowGlow * 0.95}
-          />
-        </mesh>
+        ))}
       </group>
 
-      {/* West Stairwell & Cantilevered Terrace Tower */}
-      <group position={[-BUILDING_WIDTH / 2 - 1.85, 0, BUILDING_CENTER_Z + 0.1]}>
-        <mesh
-          position={[0, 7.6, -2.2]}
-          material={concreteMat}
-          castShadow
-          receiveShadow
-        >
-          <boxGeometry args={[3.6, 15.2, 5.4]} />
-        </mesh>
-        {/* Terracotta vertical architectural fin */}
-        <mesh position={[-1.88, 7.7, 0.9]} castShadow>
-          <boxGeometry args={[0.22, 14.8, 1.6]} />
-          <meshStandardMaterial color="#c85630" roughness={0.55} />
-        </mesh>
-        <ConcreteCelosiaScreen
-          position={[0, 8.9, 2.65]}
-          cols={6}
-          rows={20}
-          blockSize={0.52}
-          depth={0.28}
-          material={briseSoleilMat}
-        />
-        <mesh position={[0, 8.9, 2.25]}>
-          <planeGeometry args={[2.9, 10.0]} />
-          <meshStandardMaterial
-            color="#ffe0a8"
-            emissive="#ffbe66"
-            emissiveIntensity={LIGHTING_THEMES[timeOfDay].windowGlow * 0.95}
-          />
-        </mesh>
-      </group>
-
-      {/* ================================================================= */}
-      {/* 6. SHOWCASE CLASSROOM (AULA 204 — ESTADÍSTICA Y ACTUARÍA)         */}
-      {/* ================================================================= */}
       <ShowcaseClassroom timeOfDay={timeOfDay} cutaway={cutaway} />
     </group>
   );

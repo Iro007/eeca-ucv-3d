@@ -127,8 +127,9 @@ export function EditorialHUD({
                 Sede de la EECA (FACES, fundada en 1953) en el Edificio 3 de las
                 antiguas Residencias Estudiantiles, diseñado por{" "}
                 <span className="text-white">Carlos Raúl Villanueva</span>:
-                concreto armado a la vista, pilotis, quiebrasoles, celosías
-                caladas y Síntesis de las Artes frente al Cerro El Ávila.
+                bloque horizontal blanco de planta baja y tres pisos, con
+                balcones corridos en voladizo que actúan como protectores
+                solares, frente al Cerro El Ávila.
               </p>
               <div className="mt-3 flex flex-wrap gap-1.5 border-t border-white/10 pt-2.5 font-mono text-[10px] text-zinc-400">
                 <span className="rounded bg-white/5 px-1.5 py-0.5">

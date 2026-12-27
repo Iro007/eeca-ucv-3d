@@ -216,73 +216,54 @@ export function createSintesisMuralTexture(): THREE.CanvasTexture {
 }
 
 /**
- * Clean architectural signage plaque: "EECA · UCV / Escuela de Estadística y Ciencias Actuariales"
+ * Bronze plaque modelled on the real one at the school entrance.
  */
 export function createSignageTexture(): THREE.CanvasTexture {
   const canvas = createCanvas(1536, 320);
   const ctx = canvas.getContext("2d")!;
 
-  // Dark architectural bronze-slate plaque
-  const grad = ctx.createLinearGradient(0, 0, 1536, 320);
-  grad.addColorStop(0, "#151a22");
-  grad.addColorStop(1, "#1f2632");
+  const grad = ctx.createLinearGradient(0, 0, 0, 320);
+  grad.addColorStop(0, "#2b2622");
+  grad.addColorStop(1, "#1a1715");
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 1536, 320);
 
-  // Subtle top UCV-blue & terracotta accent bar (Síntesis de las Artes nod)
-  ctx.fillStyle = "#0d4c92";
-  ctx.fillRect(0, 0, 1180, 14);
-  ctx.fillStyle = "#c85630";
-  ctx.fillRect(1180, 0, 220, 14);
-  ctx.fillStyle = "#d8a32e";
-  ctx.fillRect(1400, 0, 136, 14);
-
-  // Crisp architectural border
-  ctx.strokeStyle = "rgba(255,255,255,0.14)";
-  ctx.lineWidth = 4;
-  ctx.strokeRect(10, 22, 1516, 288);
-
-  // Left emblem: clean stylized bell curve icon
-  ctx.strokeStyle = "#6bb5ff";
+  ctx.strokeStyle = "#8d7a5c";
   ctx.lineWidth = 6;
-  ctx.beginPath();
-  for (let i = 0; i <= 80; i++) {
-    const t = i / 80;
-    const z = -2.8 + t * 5.6;
-    const px = 66 + t * 140;
-    const py = 215 - (gaussianPdf(z) / gaussianPdf(0)) * 115;
-    if (i === 0) ctx.moveTo(px, py);
-    else ctx.lineTo(px, py);
-  }
-  ctx.stroke();
+  ctx.strokeRect(9, 9, 1518, 302);
 
-  ctx.strokeStyle = "rgba(255,255,255,0.35)";
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(58, 218);
-  ctx.lineTo(214, 218);
-  ctx.stroke();
-
-  // Main title
-  ctx.fillStyle = "#f7f5f0";
-  ctx.font = "700 92px system-ui, -apple-system, sans-serif";
-  ctx.fillText("EECA · UCV", 252, 148);
-
-  // Subtitle
-  ctx.fillStyle = "#c7d2e0";
-  ctx.font = "500 40px system-ui, -apple-system, sans-serif";
-  ctx.fillText("ESCUELA DE ESTADÍSTICA Y CIENCIAS ACTUARIALES", 254, 214);
-
-  ctx.fillStyle = "#8aa2be";
-  ctx.font = "500 28px system-ui, -apple-system, sans-serif";
-  ctx.fillText(
-    "FACES · UNIVERSIDAD CENTRAL DE VENEZUELA · CIUDAD UNIVERSITARIA",
-    254,
-    264
-  );
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#c9b48a";
+  ctx.font = "600 46px system-ui, -apple-system, sans-serif";
+  ctx.fillText("UNIVERSIDAD CENTRAL DE VENEZUELA", 768, 82);
+  ctx.fillText("FACULTAD DE CIENCIAS ECONÓMICAS Y SOCIALES", 768, 142);
+  ctx.fillStyle = "#e6d3a8";
+  ctx.font = "700 56px system-ui, -apple-system, sans-serif";
+  ctx.fillText("ESCUELA DE ESTADÍSTICA Y CIENCIAS ACTUARIALES", 768, 214);
+  ctx.fillStyle = "#a8956f";
+  ctx.font = "600 34px system-ui, -apple-system, sans-serif";
+  ctx.fillText("EECA · UCV", 768, 276);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+/**
+ * Expanded-metal balcony railing mesh (alpha-tested grid).
+ */
+export function createRailMeshTexture(): THREE.CanvasTexture {
+  const canvas = createCanvas(64, 64);
+  const ctx = canvas.getContext("2d")!;
+  ctx.clearRect(0, 0, 64, 64);
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 9;
+  ctx.strokeRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(26, 11);
   tex.anisotropy = 8;
   return tex;
 }
