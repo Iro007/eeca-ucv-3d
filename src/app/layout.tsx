@@ -13,9 +13,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "EECA · UCV — Visualización 3D Cinematográfica | Ciudad Universitaria de Caracas",
+  title: "EECA · UCV — Residencia Estudiantil III en 3D",
   description:
-    "Visualización 3D interactiva de la Escuela de Estadística y Ciencias Actuariales (EECA, FACES — UCV), arquitectura moderna tropical de Carlos Raúl Villanueva en la Ciudad Universitaria de Caracas.",
+    "Recorre la sede de la Escuela de Estadística y Ciencias Actuariales en la Ciudad Universitaria de Caracas. Reconstrucción 3D aproximada a partir de fotografías y del estudio estructural de la UCV.",
 };
 
 export const viewport: Viewport = {
