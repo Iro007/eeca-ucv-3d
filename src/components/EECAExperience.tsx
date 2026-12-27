@@ -26,14 +26,14 @@ export function EECAExperience() {
   const onReady = useCallback(() => setReady(true), []);
   const [outside, setOutside] = useState<CameraPresetId>("aerial");
 
-  const handlePresetSelect = useCallback((id: CameraPresetId) => {
+  const handlePresetSelect = useCallback((id: CameraPresetId, source: "preset" | "cutaway" = "preset") => {
     const preset = CAMERA_PRESETS.find((p) => p.id === id);
     setAutoTour(false);
     setActivePreset(id);
     setTransitionTrigger((n) => n + 1);
     setCutaway(Boolean(preset?.activatesCutaway));
     if (!preset?.activatesCutaway) setOutside(id);
-    if (preset?.suggestedTimeOfDay) {
+    if (source === "preset" && preset?.suggestedTimeOfDay) {
       setTimeOfDay(preset.suggestedTimeOfDay);
     }
   }, []);
@@ -43,7 +43,7 @@ export function EECAExperience() {
   }, []);
 
   const toggleCutaway = useCallback(() => {
-    handlePresetSelect(cutaway ? outside : "classroom");
+    handlePresetSelect(cutaway ? outside : "classroom", "cutaway");
   }, [cutaway, outside, handlePresetSelect]);
 
   const toggleTour = useCallback(() => {
