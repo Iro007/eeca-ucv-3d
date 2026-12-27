@@ -21,6 +21,7 @@ interface EECACanvasProps {
   transitionTrigger: number;
   autoTour: boolean;
   cutaway: boolean;
+  paused: boolean;
   reduced: boolean;
   onUserInteract: () => void;
   onReady: () => void;
@@ -52,6 +53,7 @@ export function EECACanvas({
   transitionTrigger,
   autoTour,
   cutaway,
+  paused,
   reduced,
   onUserInteract,
   onReady,
@@ -79,7 +81,7 @@ export function EECACanvas({
       <Canvas
         ref={canvasRef}
         shadows="percentage"
-        frameloop={autoTour || cutaway ? "always" : "demand"}
+        frameloop={paused ? "never" : autoTour || cutaway ? "always" : "demand"}
         dpr={dpr}
         camera={{
           position: initialPreset.position,

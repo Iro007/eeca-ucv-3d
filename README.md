@@ -36,6 +36,12 @@ Arrastra para girar. Acércate con la rueda o con dos dedos. Toca una vista para
 
 El modo grabación solicita pantalla completa cuando está disponible. No captura video por sí mismo: usa el grabador de pantalla del dispositivo.
 
+## Navidad en la EECA
+
+Pulsa **Navidad** junto al nombre de la vista para ver o descargar el video de 20 segundos con música instrumental original. Se carga al abrir el reproductor. Ciérralo con **Esc** o con la **X** para volver al recorrido. Las guirnaldas y el árbol de luces sobre la celosía son efectos exclusivos del video, no elementos de la reconstrucción.
+
+Muestras instrumentales: [VSCO 2 Community Edition, CC0](https://github.com/sgossner/VSCO-2-CE).
+
 ## Alcance de la reconstrucción
 
 - [Luis Godoy y Reigadas Fernández, UCV, 2006](https://saber.ucv.ve/bitstream/10872/11145/1/TEG_Luis-Reigadas.pdf#page=44), § II.3 y figuras IV.1.10–13: seis módulos, núcleos de circulación II y V, cuatro niveles y cubierta. El estudio documenta la retirada de los tanques originales.

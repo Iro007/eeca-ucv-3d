@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowUpRight, Compass, Eye, EyeOff, Info, Layers, Moon, Pause, Sun, Sunset, X } from "lucide-react";
+import { ArrowUpRight, Compass, Eye, EyeOff, Info, Layers, Moon, Pause, Play, Sun, Sunset, X } from "lucide-react";
 import { CAMERA_PRESETS, LIGHTING_THEMES, type CameraPresetId, type TimeOfDay } from "@/lib/sceneConfig";
 
 interface EditorialHUDProps {
@@ -15,6 +15,7 @@ interface EditorialHUDProps {
   onToggleCutaway: () => void;
   recordingMode: boolean;
   onToggleRecordingMode: () => void;
+  onOpenFilm: () => void;
 }
 
 const times = [
@@ -110,7 +111,7 @@ function Identity() {
 
 export function EditorialHUD({
   timeOfDay, onTimeOfDayChange, activePreset, onPresetSelect, autoTour, onToggleAutoTour,
-  cutaway, onToggleCutaway, recordingMode, onToggleRecordingMode,
+  cutaway, onToggleCutaway, recordingMode, onToggleRecordingMode, onOpenFilm,
 }: EditorialHUDProps) {
   const current = CAMERA_PRESETS.find((p) => p.id === activePreset) ?? CAMERA_PRESETS[0];
   if (recordingMode) {
@@ -168,9 +169,23 @@ export function EditorialHUD({
       </div>
 
       <div className="flex flex-col items-center gap-2.5">
-        <p aria-live="polite" className={`rounded-full px-3.5 py-1.5 text-center text-[11px] tracking-wide ${glass}`}>
-          {autoTour ? "Tour · Residencia Estudiantil III" : current.subtitle}
-        </p>
+        <div className="flex max-w-full items-center gap-2">
+          <p aria-live="polite" className={`rounded-full px-3.5 py-1.5 text-center text-[11px] tracking-wide ${glass}`}>
+            {autoTour ? "Tour · Residencia Estudiantil III" : current.subtitle}
+          </p>
+          <button
+            type="button"
+            onClick={onOpenFilm}
+            aria-haspopup="dialog"
+            aria-label="Ver video de Navidad en la EECA"
+            title="Ver Navidad en la EECA (0:20)"
+            className="pointer-events-auto inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-full border border-amber-200/40 bg-[#511624]/95 px-3.5 py-2 text-xs font-medium text-amber-50 shadow-lg backdrop-blur-xl transition-colors hover:bg-[#762036]"
+          >
+            <Play size={12} className="fill-current text-amber-200" />
+            Navidad
+            <span className="hidden font-mono text-[10px] text-amber-100/80 sm:inline">0:20</span>
+          </button>
+        </div>
         <nav aria-label="Presets de cámara cinematográficos"
           className={`pointer-events-auto flex w-full items-center justify-between gap-0.5 rounded-2xl p-1 sm:w-auto sm:gap-1 sm:p-1.5 ${glass}`}>
           {CAMERA_PRESETS.map(({ id, index, label, shortLabel }) => (

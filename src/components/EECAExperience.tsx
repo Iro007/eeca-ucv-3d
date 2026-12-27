@@ -9,6 +9,7 @@ import {
   TimeOfDay,
 } from "@/lib/sceneConfig";
 import { EditorialHUD } from "./hud/EditorialHUD";
+import { HolidayFilm } from "./hud/HolidayFilm";
 
 const EECACanvas = dynamic(
   () => import("./scene/EECACanvas").then((mod) => mod.EECACanvas),
@@ -35,6 +36,7 @@ export function EECAExperience() {
   const [autoTour, setAutoTour] = useState(false);
   const [cutaway, setCutaway] = useState(false);
   const [recordingMode, setRecordingMode] = useState(false);
+  const [filmOpen, setFilmOpen] = useState(false);
   const ownsFullscreen = useRef(false);
   const [{ status, retries }, dispatch] = useReducer(sceneState, initialScene);
   const onReady = useCallback(() => dispatch("ready"), []);
@@ -101,7 +103,7 @@ export function EECAExperience() {
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (
-        e.ctrlKey || e.metaKey || e.altKey || e.repeat ||
+        filmOpen || e.ctrlKey || e.metaKey || e.altKey || e.repeat ||
         e.target instanceof HTMLInputElement ||
         e.target instanceof HTMLTextAreaElement ||
         (e.target instanceof HTMLElement && e.target.isContentEditable)
@@ -136,7 +138,7 @@ export function EECAExperience() {
       window.removeEventListener("keydown", onKeyDown);
       document.removeEventListener("fullscreenchange", onFullscreenChange);
     };
-  }, [handlePresetSelect, toggleCutaway, toggleTour, toggleRecording, exitRecording]);
+  }, [filmOpen, handlePresetSelect, toggleCutaway, toggleTour, toggleRecording, exitRecording]);
 
   return (
     <main className="relative h-dvh w-screen overflow-hidden bg-[#090b10]"
@@ -149,6 +151,7 @@ export function EECAExperience() {
             transitionTrigger={transitionTrigger}
             autoTour={autoTour}
             cutaway={cutaway}
+            paused={filmOpen}
             reduced={retries > 0}
             onUserInteract={handleUserInteract}
             onReady={onReady}
@@ -182,7 +185,9 @@ export function EECAExperience() {
         onToggleCutaway={toggleCutaway}
         recordingMode={recordingMode}
         onToggleRecordingMode={toggleRecording}
+        onOpenFilm={() => setFilmOpen(true)}
       />
+      {filmOpen && <HolidayFilm onClose={() => setFilmOpen(false)} />}
     </main>
   );
 }
