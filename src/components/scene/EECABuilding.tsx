@@ -36,6 +36,9 @@ const CLASSROOM_FLOOR = 1;
 const CUT_X0 = 0;
 const CUT_X1 = CELL * 4;
 const ENTRANCE_X = -CELL * 3;
+const GRID_X = -CELL * 4.5;
+const GRID_W = CELL * 5;
+const GRID_OUT = 1.1;
 
 /**
  * Classroom 204: Showcase Statistics & Actuarial Science room on Floor 2
@@ -420,6 +423,7 @@ export function EECABuilding({ timeOfDay, cutaway }: EECABuildingProps) {
   const cutGroupRef = useRef<THREE.Group>(null);
   const glassRef = useRef<THREE.MeshPhysicalMaterial>(null);
   const kioskLightRef = useRef<THREE.MeshStandardMaterial>(null);
+  const soffitLightRef = useRef<THREE.MeshStandardMaterial>(null);
 
   const pavementTex = useMemo(() => createConcreteTexture("#cfc9bd", 10, 2), []);
   const signageTex = useMemo(() => createSignageTexture(), []);
@@ -431,10 +435,11 @@ export function EECABuilding({ timeOfDay, cutaway }: EECABuildingProps) {
       soffit: new THREE.MeshStandardMaterial({ color: "#dedad2", roughness: 0.95 }),
       base: new THREE.MeshStandardMaterial({ color: "#1b1d21", roughness: 0.85 }),
       metal: new THREE.MeshStandardMaterial({
-        color: "#9aa0a6",
-        roughness: 0.45,
-        metalness: 0.75,
+        color: "#eceeee",
+        roughness: 0.5,
+        metalness: 0.3,
       }),
+      wall: new THREE.MeshStandardMaterial({ color: "#c3c9cd", roughness: 0.9 }),
       door: new THREE.MeshStandardMaterial({ color: "#7c8890", roughness: 0.6 }),
       cutGlass: new THREE.MeshPhysicalMaterial({
         color: "#1c2a36",
@@ -448,7 +453,7 @@ export function EECABuilding({ timeOfDay, cutaway }: EECABuildingProps) {
       }),
       railMesh: new THREE.MeshStandardMaterial({
         map: railTex,
-        color: "#c9cdd1",
+        color: "#f2f3f3",
         alphaTest: 0.35,
         transparent: false,
         side: THREE.DoubleSide,
@@ -463,12 +468,12 @@ export function EECABuilding({ timeOfDay, cutaway }: EECABuildingProps) {
     () =>
       profileGeometry(
         [
-          [0, 0],
-          [0.5, 0],
-          [BALCONY_DEPTH - 0.3, CLEAR_HEIGHT],
-          [0, CLEAR_HEIGHT],
+          [0.7, 1.0],
+          [BALCONY_DEPTH - 0.1, 1.0],
+          [BALCONY_DEPTH - 0.1, CLEAR_HEIGHT - 0.35],
+          [0.45, CLEAR_HEIGHT - 0.35],
         ],
-        0.1
+        0.06
       ),
     []
   );
@@ -514,6 +519,13 @@ export function EECABuilding({ timeOfDay, cutaway }: EECABuildingProps) {
         step * 0.7
       );
     }
+    if (soffitLightRef.current) {
+      soffitLightRef.current.emissiveIntensity = THREE.MathUtils.lerp(
+        soffitLightRef.current.emissiveIntensity,
+        theme.lampIntensity * 1.6,
+        step * 0.7
+      );
+    }
     if (kioskLightRef.current) {
       kioskLightRef.current.emissiveIntensity = THREE.MathUtils.lerp(
         kioskLightRef.current.emissiveIntensity,
@@ -532,8 +544,12 @@ export function EECABuilding({ timeOfDay, cutaway }: EECABuildingProps) {
     const fins: Inst[] = [];
     const beams: Inst[] = [];
     const frames: Inst[] = [];
+    const walls: Inst[] = [];
+    const lights: Inst[] = [];
     const cut = {
       stucco: [] as Inst[],
+      walls: [] as Inst[],
+      frames: [] as Inst[],
       glass: [] as Inst[],
       doors: [] as Inst[],
       metal: [] as Inst[],
@@ -553,28 +569,44 @@ export function EECABuilding({ timeOfDay, cutaway }: EECABuildingProps) {
         const isCut =
           f === CLASSROOM_FLOOR && x0 >= CUT_X0 - 0.01 && x0 < CUT_X1 - 0.01;
         const y = isCut ? 0 : base;
-        const t = isCut ? cut : { stucco, glass, doors, metal, mesh, fins };
+        const t = isCut
+          ? cut
+          : { stucco, glass, doors, metal, mesh, fins, walls, frames };
 
-        // Balcony back wall with a door and a window per room
-        t.stucco.push({
+        // Balcony back wall (grey) with white-framed windows and doors
+        t.walls.push({
           p: [cx, y + FLOOR_HEIGHT / 2, FRONT_Z - 0.12],
           s: [CELL, FLOOR_HEIGHT, 0.24],
         });
-        t.doors.push({ p: [cx - 0.48, y + 1.2, FRONT_Z + 0.01], s: [0.86, 2.2, 0.05] });
-        t.glass.push({ p: [cx + 0.48, y + 1.75, FRONT_Z + 0.01], s: [0.8, 1.1, 0.05] });
-        t.glass.push({ p: [cx - 0.48, y + 2.55, FRONT_Z + 0.01], s: [0.86, 0.4, 0.05] });
+        const wz = FRONT_Z + 0.01;
+        if (c % 2 === 0) {
+          t.frames.push({ p: [cx, y + 1.85, wz], s: [1.66, 1.4, 0.05] });
+          t.glass.push({ p: [cx, y + 1.85, wz + 0.02], s: [1.52, 1.26, 0.05] });
+          t.frames.push({ p: [cx, y + 1.85, wz + 0.05], s: [0.05, 1.26, 0.03] });
+          t.frames.push({ p: [cx, y + 1.85, wz + 0.05], s: [1.52, 0.04, 0.03] });
+        } else {
+          t.doors.push({ p: [cx - 0.3, y + 1.19, wz], s: [0.9, 2.2, 0.05] });
+          t.frames.push({ p: [cx + 0.55, y + 2.05, wz], s: [0.7, 0.9, 0.05] });
+          t.glass.push({ p: [cx + 0.55, y + 2.05, wz + 0.02], s: [0.58, 0.78, 0.05] });
+        }
 
-        // Railing: metal mesh, top rail and a solid white panel
-        t.mesh.push({ p: [cx, y + 0.6, railZ], s: [CELL - 0.1, 0.86, 0.015] });
+        // White railing: metal mesh between top and bottom rails
+        t.mesh.push({ p: [cx, y + 0.6, railZ], s: [CELL - 0.06, 0.86, 0.015] });
         t.metal.push({ p: [cx, y + 1.06, railZ], s: [CELL, 0.05, 0.05] });
         t.metal.push({ p: [cx, y + 0.16, railZ], s: [CELL, 0.035, 0.035] });
-        t.stucco.push({ p: [cx + 0.48, y + 0.6, railZ + 0.02], s: [0.98, 0.7, 0.04] });
+        t.metal.push({ p: [x0, y + 0.6, railZ], s: [0.04, 0.95, 0.04] });
 
-        // Slanted partition between rooms
-        if (c > 0) {
+        // Recessed soffit light
+        lights.push({
+          p: [cx, base + FLOOR_HEIGHT - 0.1, FRONT_Z + 0.95],
+          s: [0.24, 0.03, 0.24],
+        });
+
+        // Framed sun-screen panel every structural bay
+        if (c > 0 && c % 2 === 0) {
           const finIsCut = isCut && x0 > CUT_X0 + 0.01;
           (finIsCut ? cut.fins : fins).push({
-            p: [x0, finIsCut ? 0.09 : base + 0.09, FRONT_Z],
+            p: [x0, finIsCut ? 0 : base, FRONT_Z],
           });
         }
       }
@@ -591,7 +623,7 @@ export function EECABuilding({ timeOfDay, cutaway }: EECABuildingProps) {
     // Tapered cantilever beams under every balcony slab and the roof eave
     for (let f = 0; f <= UPPER_FLOORS; f++) {
       const base = GROUND_HEIGHT + f * FLOOR_HEIGHT;
-      for (let c = 0; c <= CELLS; c++) {
+      for (let c = 0; c <= CELLS; c += 2) {
         const off = c === 0 ? 0.11 : c === CELLS ? -0.11 : 0;
         beams.push({ p: [X0 + c * CELL + off, base - 0.09, FRONT_Z] });
       }
@@ -609,16 +641,58 @@ export function EECABuilding({ timeOfDay, cutaway }: EECABuildingProps) {
       frames.push({ p: [cx, 2.05, z + 0.07], s: [1.36, 0.04, 0.03] });
     }
 
-    // Rear façade: regular window rhythm on every level
+    // Rear (entrance) façade: ribbon windows on every level
     for (let f = 0; f <= UPPER_FLOORS; f++) {
-      const base = f === 0 ? 0.3 : GROUND_HEIGHT + (f - 1) * FLOOR_HEIGHT;
+      const base = f === 0 ? 0.2 : GROUND_HEIGHT + (f - 1) * FLOOR_HEIGHT;
       for (let c = 0; c < CELLS; c++) {
         const cx = X0 + c * CELL + CELL / 2;
-        glass.push({ p: [cx, base + 1.75, BACK_Z - 0.14], s: [1.45, 1.15, 0.05] });
+        if (Math.abs(cx - GRID_X) < GRID_W / 2) continue;
+        frames.push({ p: [cx, base + 2.0, BACK_Z - 0.01], s: [CELL - 0.3, 1.1, 0.05] });
+        glass.push({ p: [cx, base + 2.0, BACK_Z - 0.03], s: [CELL - 0.42, 0.98, 0.05] });
+        frames.push({ p: [cx, base + 2.0, BACK_Z - 0.06], s: [0.05, 0.98, 0.03] });
       }
     }
 
-    return { stucco, glass, doors, metal, mesh, fins, beams, frames, cut, cutBase };
+    // Concrete celosía grid over the entrance and stair hall
+    const gridZ = BACK_Z - GRID_OUT;
+    const gridH = ROOF_Y - 0.4 - GROUND_HEIGHT;
+    const gridMidY = GROUND_HEIGHT + gridH / 2;
+    const cols = 13;
+    const rows = 10;
+    for (let i = 0; i <= cols; i++) {
+      stucco.push({
+        p: [GRID_X - GRID_W / 2 + (i * GRID_W) / cols, gridMidY, gridZ],
+        s: [0.11, gridH, 0.5],
+      });
+    }
+    for (let j = 0; j <= rows; j++) {
+      stucco.push({
+        p: [GRID_X, GROUND_HEIGHT + (j * gridH) / rows, gridZ],
+        s: [GRID_W + 0.11, 0.11, 0.5],
+      });
+    }
+    glass.push({ p: [GRID_X, gridMidY, BACK_Z - 0.05], s: [GRID_W, gridH, 0.05] });
+
+    // Barred entrance gates under the grid
+    for (let i = 0; i <= 44; i++) {
+      const gx = GRID_X - 3.3 + i * 0.15;
+      metal.push({ p: [gx, 1.65, BACK_Z - 0.06], s: [0.05, 2.9, 0.05] });
+    }
+
+    return {
+      stucco,
+      glass,
+      doors,
+      metal,
+      mesh,
+      fins,
+      beams,
+      frames,
+      walls,
+      lights,
+      cut,
+      cutBase,
+    };
   }, []);
 
   const depth = FRONT_Z - BACK_Z;
@@ -665,10 +739,6 @@ export function EECABuilding({ timeOfDay, cutaway }: EECABuildingProps) {
         <mesh position={[-0.75, 1.3, 0.2]} material={mats.metal}>
           <boxGeometry args={[0.05, 2.5, 0.03]} />
         </mesh>
-        <mesh position={[1.2, 2.05, 0.18]}>
-          <planeGeometry args={[1.55, 0.323]} />
-          <meshStandardMaterial map={signageTex} roughness={0.5} metalness={0.45} />
-        </mesh>
         <mesh position={[0, 0.16, 1.1]} material={mats.pavement} receiveShadow>
           <boxGeometry args={[CELL * 2, 0.12, 2.0]} />
         </mesh>
@@ -696,7 +766,38 @@ export function EECABuilding({ timeOfDay, cutaway }: EECABuildingProps) {
         <boxGeometry args={[WIDTH + 0.3, 0.22, slabDepth + 0.5]} />
       </mesh>
 
+      {/* Rear entrance: cantilevered slab under the celosía, gate, plaque, steps */}
+      <mesh position={[GRID_X, GROUND_HEIGHT, BACK_Z - GRID_OUT / 2 - 0.2]} material={mats.soffit} castShadow receiveShadow>
+        <boxGeometry args={[GRID_W + 0.6, 0.2, GRID_OUT + 0.5]} />
+      </mesh>
+      <mesh position={[GRID_X, 1.65, BACK_Z - 0.02]} material={mats.base}>
+        <boxGeometry args={[6.7, 3.0, 0.04]} />
+      </mesh>
+      <mesh position={[GRID_X - 4.35, 2.2, BACK_Z - 0.02]} rotation={[0, Math.PI, 0]}>
+        <planeGeometry args={[1.5, 0.3125]} />
+        <meshStandardMaterial map={signageTex} roughness={0.5} metalness={0.45} />
+      </mesh>
+      {[0, 1, 2].map((i) => (
+        <mesh
+          key={`rear-step-${i}`}
+          position={[GRID_X, 0.06 + i * 0.05, BACK_Z - 2.2 - (2 - i) * 0.9]}
+          material={mats.pavement}
+          receiveShadow
+        >
+          <boxGeometry args={[GRID_W + 5 - i, 0.12 + i * 0.1, 4.4 - i * 1.8 + 1.8]} />
+        </mesh>
+      ))}
+
       <Instances items={parts.stucco} material={mats.stucco} />
+      <Instances items={parts.walls} material={mats.wall} />
+      <Instances items={parts.lights} castShadow={false}>
+        <meshStandardMaterial
+          ref={soffitLightRef}
+          color="#f3efe6"
+          emissive="#ffd9a0"
+          emissiveIntensity={0}
+        />
+      </Instances>
       <Instances items={parts.frames} material={mats.stucco} castShadow={false} />
       <Instances items={parts.doors} material={mats.door} castShadow={false} />
       <Instances items={parts.metal} material={mats.metal} />
@@ -716,7 +817,8 @@ export function EECABuilding({ timeOfDay, cutaway }: EECABuildingProps) {
 
       {/* Balcony bays in front of Aula 204 — fold away in cutaway mode */}
       <group ref={cutGroupRef} position={[0, parts.cutBase, 0]}>
-        <Instances items={parts.cut.stucco} material={mats.stucco} />
+        <Instances items={parts.cut.walls} material={mats.wall} />
+        <Instances items={parts.cut.frames} material={mats.stucco} castShadow={false} />
         <Instances items={parts.cut.doors} material={mats.door} castShadow={false} />
         <Instances items={parts.cut.glass} material={mats.cutGlass} castShadow={false} />
         <Instances items={parts.cut.metal} material={mats.metal} />
